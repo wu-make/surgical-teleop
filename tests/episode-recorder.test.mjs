@@ -1,0 +1,25 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {jointNames, SampleClock} from '../src/episode-recorder.js';
+
+test('each G1 arm exports the seven named joints in proximal to distal order', () => {
+  for (const side of ['left','right']) {
+    assert.equal(new Set(jointNames[side]).size, 7);
+    assert.equal(jointNames[side][0], side+'_shoulder_pitch_joint');
+    assert.equal(jointNames[side][6], side+'_wrist_yaw_joint');
+  }
+});
+
+test('recording uses elapsed presentation time and leaves late slots empty', () => {
+  const clock = new SampleClock(20);
+  assert.deepEqual(clock.take(7800), {slot:0,t_ms:0});
+  assert.equal(clock.take(7814), null);
+  assert.deepEqual(clock.take(7852), {slot:1,t_ms:52});
+  assert.deepEqual(clock.take(8021), {slot:4,t_ms:221});
+  assert.equal(clock.take(8022), null);
+});
+
+test('a slightly early compositor frame is retained at 60 Hz', () => {
+  const clock = new SampleClock(60);
+  assert.deepEqual([0,16,34,49,66,83,101].map(t=>clock.take(t)?.slot),[0,1,2,3,4,5,6]);
+});

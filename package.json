@@ -9,6 +9,12 @@
     "preview": "vite preview --host 127.0.0.1 --port 4173",
     "test": "node --test tests/*.test.mjs"
   },
-  "dependencies": {"three": "0.180.0"},
-  "devDependencies": {"vite": "7.1.12"}
+  "dependencies": {
+    "client-zip": "2.5.1",
+    "mediabunny": "1.66.5",
+    "three": "0.180.0"
+  },
+  "devDependencies": {
+    "vite": "7.1.12"
+  }
 }

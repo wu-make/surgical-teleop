@@ -12,6 +12,22 @@
 
 **In English** — MIRA is a browser-based surgical robot simulator built around the Unitree G1 humanoid. Use the keyboard to grasp tissue with one arm and cut with the other. A chest-mounted Z1 arm holds the endoscope. Try the liver lesion case and watch the specimen move away from the cut surface. [Watch the demo and read the English quick start](https://wu-make.github.io/surgical-teleop/guide/#english).
 
+## 录一段自己的双臂示范
+
+想拿一段「左手牵住、右手剪开」的数据试试模仿学习？打开网页，在右侧 **示范采集** 选 10、20、30 或 60 Hz，点 **开始记录**，然后照常操作。点 **结束并保存** 会下载一个 ZIP。可以先用 30 Hz 录十几秒，看看自己的剪刀是从哪一帧开始闭合的。
+
+[下载一段病灶肝剪切样例（ZIP）](https://wu-make.github.io/surgical-teleop/media/mira-episode.zip)，可以先试自己的读取脚本。包里有手术画面、逐帧轨迹和字段说明。每只手都有 7 个 G1 仿真关节角、器械尖端位姿和钳口开度，还能读到当时选中的器械、按键和剪切耗损体积。视频与轨迹共用时间戳。用下面这几行 Python 就能从解压后的目录读出第一帧。
+
+```python
+import json
+
+with open("trajectory.jsonl", encoding="utf-8") as f:
+    frame = json.loads(next(f))
+print(frame["t_ms"], frame["left"]["q_rad"], frame["right"]["jaw_open"])
+```
+
+For imitation learning experiments, each recorded demonstration pairs video frames with the simulated Unitree G1 arm joints, instrument poses and operator inputs. Read `manifest.json` for joint order, units, achieved sampling rate and skipped slots. [Recording guide](https://wu-make.github.io/surgical-teleop/guide/#recording)
+
 ## 先认识一下界面
 
 - **左侧大画面**是内窥镜视角，用来看夹钳、剪刀和组织的接触位置。

@@ -14,6 +14,7 @@ import {advanceSimulationStep} from './simulation-step.js';
 import {FrameMetrics} from './frame-metrics.js';
 import {browserStalls} from './startup-observer.js';
 import {RuntimeAttribution} from './runtime-attribution.js';
+import {EpisodeRecorder, episodeSample} from './episode-recorder.js';
 import {SessionExporter} from './session-exporter.js';
 import {prepareSceneMaterials,warmSceneDisplay} from './render-preparation.js';
 import {PausedPresentation} from './paused-presentation.js';
@@ -28,6 +29,7 @@ const $=id=>document.getElementById(id),base=import.meta.env.BASE_URL;
 const held=new Set(),pointerHeld=new Set(),allMotion=new Set(['KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE','KeyZ','KeyX','KeyC','KeyV','KeyH','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','BracketLeft','BracketRight','Space','ShiftLeft','ShiftRight']);
 let verificationExclusive=false,verificationFrame;
 let activeCase=surgicalCase(new URLSearchParams(location.search).get('model')),assistEnabled=true,assistStatus={engaged:false},exampleResetting=false;
+let episode;
 let runtimeProbe,view,tissue,sim,interactionController,demo,scopeNavigation,ready=false,contextLost=false,precision='normal',lastFrame=performance.now(),nextRender=0,lastRenderAt=0,fpsFrames=0,fpsSince=lastFrame,lastUI=0,fps=0,historyBusy=false,frameHandle,frameDurations=[],runtimeErrors=[];
 const startupStages=[],previousFrame={},previousRenderedFrame={};let startupDiagnostics=null;
 function preserveStartup(){startupDiagnostics??={browser:browserStalls.report({detach:true}),stages:startupStages.slice(),firstPaints:performance.getEntriesByType('paint').map(({name,startTime})=>({name,startTime})),resources:performance.getEntriesByType('resource').filter(r=>r.name.startsWith(location.origin)&&/\.(?:glb(?:\.(?:cad1\.)?gz)?|bin(?:\.sfv1\.gz)?|json|js|css)(?:\?|$)/.test(r.name)).map(r=>({path:new URL(r.name).pathname,start:r.startTime,end:r.responseEnd,durationMs:r.duration,transferBytes:r.transferSize,encodedBytes:r.encodedBodySize,decodedBytes:r.decodedBodySize,initiator:r.initiatorType,requestStart:r.requestStart,responseStart:r.responseStart}))};}
@@ -82,6 +84,7 @@ function updateOperativeScene(dt,keys){
 }
 async function changeCase(id){
   const definition=surgicalCase(id);if(!ready||historyBusy||definition===activeCase)return;
+  episode?.stop('切换模型');
   const previous=tissue,previousCase=activeCase;demo.stop('');clearInput();historyBusy=true;ready=false;
   interactionController.reset();document.querySelectorAll('button:not([data-startup-action]),select').forEach(c=>c.disabled=true);
   const next=new TissueVolume({gpuBlood:true,bloodSpread:false,caseDefinition:definition});next.onDiagnostic=(name,start,end)=>browserStalls.span(name,start,end);
@@ -187,6 +190,11 @@ function updateUI(){
   const lensLabel=document.querySelector('.lens-label');if(lensLabel)setText(lensLabel,'LAPAROSCOPE · '+(s.scope.fov??55).toFixed(0)+'° FOV');
 }
 function attachUI(){
+  episode = new EpisodeRecorder({
+    canvas:$('scene'), button:$('episode-toggle'), rate:$('episode-hz'), status:$('episode-status'),
+    download:$('episode-download'), model:()=>activeCase.id, focus:()=>$('stage').focus({preventScroll:true}),
+    snapshot:keys=>episodeSample({sim,view,tissue,controller:interactionController,demo,assist:assistEnabled,keys})
+  });
   $('model-select').onchange=e=>void changeCase(e.target.value);
   $('boundary-assist').onclick=()=>{assistEnabled=!assistEnabled;assistStatus={engaged:false};interactionController.breakCutTrajectory();updateUI();$('stage').focus({preventScroll:true});};
   document.querySelectorAll('[data-select]').forEach(b=>b.onclick=()=>selected(b.dataset.select));
@@ -206,9 +214,9 @@ function attachUI(){
   $('help').onclick=()=>{demo?.stop('');clearInput();$('help-dialog').showModal();};$('about').onclick=()=>{demo?.stop('');clearInput();$('about-dialog').showModal();};document.querySelectorAll('dialog [data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());document.querySelectorAll('dialog').forEach(d=>d.addEventListener('click',e=>{if(e.target===d)d.close();}));
   $('export').onclick=async()=>{if(exportPending)return;if(historyBusy||geometryBusy()){toast('请等待已记录的剪切处理完成后导出');return;}exportPending=true;const exportAt=performance.now();try{const data={app:'MIRA surgical teleoperation demo',version:5,model:activeCase.id,boundaryAssist:assistEnabled,performance:{...frameStats.report({includeIntervals:true}),browserStalls:browserStalls.report({detach:true}),startupDiagnostics,inputTimings:structuredClone(inputTimings),resizeTimings:structuredClone(view.resizeTimings),transitions:structuredClone(tissue.transitionTimings),geometryOperations:structuredClone(tissue.operationMetrics),fragmentRouteTimings:structuredClone(demo.fragmentRouteTimings),wristRouteTimings:structuredClone(demo.wristRouteTimings??[]),rendering:{scopeFeed:view.scopeFeed.resolution,renderFrame:view.renderFrame,presentation:view.presentation.metrics,samples:view.scopeFeed.target.samples,pixelRatio:view.renderer.getPixelRatio(),fullscreen:!!document.fullscreenElement}},exportedAt:new Date().toISOString(),units:'metres/radians/seconds',tissueVoxelMm:tissue.voxelMm,removedVolumeMm3:tissue.removedVolumeMm3,state:sim.snapshot(),interaction:interactionController.snapshot({forHistory:true}),events:structuredClone(record)};const encoded=sessionExporter.encode(data,{takeOwnership:true});inputTimings.push({type:'export-capture',at:exportAt,ms:performance.now()-exportAt});if(inputTimings.length>32)inputTimings.shift();updateUI();const blob=await encoded;const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='mira-session-'+new Date().toISOString().replace(/[:.]/g,'-')+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);toast('操作与帧时间记录已导出');}catch(error){reportError(error);}finally{exportPending=false;updateUI();}};$('help-export').onclick=$('export').onclick;
   window.addEventListener('keydown',e=>{if(!ready||e.target.closest('input,textarea,select,[contenteditable=true]')||document.querySelector('dialog[open]'))return;if(e.ctrlKey||e.metaKey){if(e.code==='KeyZ'){e.preventDefault();if(!e.repeat)undo(e.shiftKey);return;}if(e.code==='KeyY'){e.preventDefault();if(!e.repeat)undo(true);return;}return;}if(allMotion.has(e.code)){e.preventDefault();if(!e.repeat&&e.code==='KeyH')beginPressure();if(!e.repeat&&(e.code==='Space'||e.code==='KeyV'))interactionController.breakCutTrajectory();if(e.code!=='Space'&&!e.code.startsWith('Shift'))demo?.stop('');if(!historyBusy){armManualCut(sim,interactionController,e.code,{pressureHeld:held.has('KeyH')||pointerHeld.has('KeyH')});if(!e.repeat)controlTaps.begin(e.code,inputFrames);held.add(e.code);}return;}const actions={Digit1:()=>selected('left'),Digit2:()=>selected('right'),Digit3:()=>selected('scope'),KeyP:()=>pause(!sim.state.paused),KeyF:toggleFollow,KeyB:toggleCut,KeyR:reset,Tab:()=>switchView(),Slash:()=>{demo?.stop('');$('help-dialog').showModal();clearInput();}};if(actions[e.code]){e.preventDefault();if(!e.repeat)actions[e.code]();}});
-  window.addEventListener('keyup',e=>{controlTaps.end(e.code,inputFrames);held.delete(e.code);});window.addEventListener('blur',clearInput);document.addEventListener('visibilitychange',()=>{clearInput();if(document.hidden&&ready)pause(true);});
+  window.addEventListener('keyup',e=>{controlTaps.end(e.code,inputFrames);held.delete(e.code);});window.addEventListener('blur',clearInput);document.addEventListener('visibilitychange',()=>{clearInput();if(document.hidden&&ready){episode?.stop('页面转入后台');pause(true);};});
   $('scene').addEventListener('webglcontextlost',e=>{
-    e.preventDefault();contextLost=true;clearInput();sim.setPaused(true);demo?.stop('');
+    e.preventDefault();episode?.stop('显卡连接中断');contextLost=true;clearInput();sim.setPaused(true);demo?.stop('');
     $('loading').hidden=false;$('loading-detail').textContent='显卡连接中断：操作已暂停，等待显卡恢复。';
     log('graphics-lost');
   });
@@ -235,6 +243,7 @@ function animate(now,verificationTick=false,advanceDemo=true){
   if(!verificationTick)frameHandle=requestAnimationFrame(animate);
   if(import.meta.env.DEV&&verificationExclusive&&!verificationTick)return;const dt=Math.max(0,Math.min(.05,(now-lastFrame)/1000));const priorRaf=lastFrame;lastFrame=now;if(!ready||contextLost)return;
   if(!pausedPresentation.needsFrame(sim.state.paused,()=>JSON.stringify([sim.state,view.mode,view.frameLayout,view.overviewCamera.position.toArray(),view.overviewCamera.quaternion.toArray(),view.controls.target.toArray(),tissue._epoch,tissue._contactRevision,tissue.updateTimings.receivedAt,tissue.blood.clock,tissue.blood.renderDirty,historyBusy]))){
+    if(episode?.phase==='recording')episode.frame(now,[]);
     frameStats.sample(now,'manipulation',false);previousFrame.eligible=false;previousFrame.rendered=false;fpsSince=now;fpsFrames=0;
     if(now-lastUI>1000){lastUI=now;updateUI();setText($('fps'),'已暂停');}return;
   }
@@ -245,6 +254,7 @@ function animate(now,verificationTick=false,advanceDemo=true){
   if(!sim.state.paused&&!historyBusy)enforceScopeClearance();timings.clearance=performance.now()-controlEnd;
   updateCollisionUI();
   let rendered=false;if(verificationTick||now>=nextRender){rendered=true;frameStats.sample(now,demo?.active&&demo.mode==='planning'?'planning':keys.has('KeyH')?'pressure':sim.state.cutting&&(cuttingRequested(sim,keys,demo)||interactionController.cuttingBusy)?'cutting':'manipulation',!verificationTick&&!sim.state.paused&&!historyBusy&&!document.hidden,()=>({endedAt:now,previousFrame:{...previousFrame},previousRenderedFrame:{...previousRenderedFrame},timings:{...timings},interaction:{...interactionController.timings},tissue:{...tissue.updateTimings},queries:tissue.queryMetrics,blood:{cells:tissue.blood.nodes.length,parcels:tissue.blood.drops.length,timings:{...tissue.blood.timings},contacts:{...tissue.bloodContactTimings},renderTimings:{...tissue.blood.renderTimings}},render:{...view.renderTimings},cutCount:tissue._cuts.length,fragments:tissue.fragments.items.size}));const renderDt=Math.min(.05,lastRenderAt?(now-lastRenderAt)/1000:dt),sceneStart=performance.now();updateOperativeScene(renderDt,keys);lastRenderAt=now;const sceneEnd=performance.now();interaction(keys,renderDt);const interactionEnd=performance.now();const gpuSample=runtimeProbe.begin(now);try{view.render(now);}finally{runtimeProbe.end(gpuSample);}frameStats.observePresentation(!!document.fullscreenElement,view.scopeFeed.resolution.width,view.scopeFeed.resolution.height,view.renderer.getPixelRatio(),now);timings.scene=sceneEnd-sceneStart;timings.interaction=interactionEnd-sceneEnd;timings.render=performance.now()-interactionEnd;if(!verificationTick){fpsFrames++;nextRender=Math.max(nextRender+1000/60,now-1000/60);}}
+  if(rendered && view.renderTimings.presented && episode?.phase==='recording')episode.frame(now,keys);
   browserStalls.span('animate',start,performance.now());frameDurations.push(performance.now()-start);if(frameDurations.length>600)frameDurations.shift();
   if(!verificationTick&&now-fpsSince>1000){if(domDiagnostics)frameStats.summarize();fps=fpsFrames*1000/(now-fpsSince);setText($('fps'),fps.toFixed(0)+' FPS');fpsFrames=0;fpsSince=now;}
   timings.ui=0;if(now-lastUI>100){lastUI=now;const uiStart=performance.now();updateUI();timings.ui=performance.now()-uiStart;browserStalls.span('updateUI',uiStart,performance.now());}

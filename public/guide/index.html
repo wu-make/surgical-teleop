@@ -57,6 +57,12 @@
     <h3>还可以换什么模型？</h3>
     <p>想先熟悉手感就选<a href="../?model=liver">正常肝脏</a>。想试沿着目标切，可以选<a href="../?model=lesion-liver">病灶肝</a>或<a href="../?model=uterus-adnexa">子宫附件</a>。后两个场景会显示病灶切除完成率。你可以关掉「沿缘辅助」，用同一条切缘再试一次。</p>
   </section>
+  <section id="recording">
+    <h2>把两只手的动作录下来</h2>
+    <p>在右侧「示范采集」选一个频率，第一次可以用 30 Hz。点「开始记录」，用键盘做一遍夹取和剪切，再点「结束并保存」。浏览器会下载一个 ZIP，也可以点「下载上次录制」再保存一次。</p>
+    <p><a href="../media/mira-episode.zip" download>下载病灶肝剪切样例 ZIP</a> 就能先试一次。打开视频看动作，打开 <code>trajectory.jsonl</code> 看同一帧的两组关节角、钳尖位置和按键。第一个视频帧对应第 0 行记录，时间从 0 毫秒开始。<code>manifest.json</code> 写明单位、关节顺序和实际频率。电脑跟不上所选频率时，时间戳会保留间隔。切换模型、改变画幅或把网页切到后台会结束本段并打包。</p>
+    <p lang="en">Record paired video and robot trajectories for imitation learning. Each video frame has one timestamped row with both seven-joint arms, instrument tips, jaw positions and controls. Episodes are saved locally. <a href="https://github.com/wu-make/surgical-teleop#录一段自己的双臂示范">Read a sample in Python →</a></p>
+  </section>
   <section id="english" lang="en">
     <h2>Try the Unitree G1 surgical robot simulator</h2>
     <p>MIRA pairs the G1 humanoid’s two arms with a chest-mounted Unitree Z1 endoscope arm. The setup runs in a desktop browser using Three.js and WebGL. Open the liver lesion case and click the green demo button below the endoscopic view. Watch the grasper carry the specimen away, then look at the opening it leaves behind.</p>
