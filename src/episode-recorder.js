@@ -119,6 +119,11 @@ export class EpisodeRecorder {
           case 'accepted': this.inFlight--; break;
           case 'failed': this.fail(data.message); break;
           case 'saved':
+            if(this.download.hasAttribute('href')){
+              URL.revokeObjectURL(this.download.href);
+              this.download.removeAttribute('href');
+              this.download.hidden=true;
+            }
             if(this.storage.value!=='folder'){
               this.sequence=Math.max(this.sequence+1,this.archiveNumber);
               try{this.sequence=Math.max(this.sequence,Number(localStorage.getItem('mira-last-trail'))||0);localStorage.setItem('mira-last-trail',String(this.sequence));}catch{}
@@ -132,7 +137,6 @@ export class EpisodeRecorder {
               this.show('idle', (data.reason==='button'?'已保存至 ':'录制中断，请检查 · ') + this.directory.name + '/' + data.directoryName + ' · ' + data.count + ' 帧');
               break;
             }
-            if (this.download.hasAttribute('href')) URL.revokeObjectURL(this.download.href);
             this.download.href = URL.createObjectURL(data.blob);
             this.download.download = data.filename;
             this.download.hidden = false;

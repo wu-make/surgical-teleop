@@ -6,7 +6,7 @@
 
 [![宇树 G1 在手术台前，左钳把带病灶的标本从切面上移开。点击观看操作实录。](public/media/mira-g1.jpg)](https://wu-make.github.io/surgical-teleop/guide/#film)
 
-试的时候可以按一下 **Tab**。总览里能看到 G1 的两只手和胸前的 Z1 持镜臂，切回内窥镜就能看清钳尖。左钳只抬起夹住的那一小块，右剪剪开后会露出切面。连接全部切断，标本才可以带走、松开、再夹起来。
+点一下术野，再按 **Tab** 就能切换视角。在按钮间用 **Tab** 移动焦点，用空格或回车操作。总览里能看到 G1 的两只手和胸前的 Z1 持镜臂，切回内窥镜就能看清钳尖。左钳只抬起夹住的那一小块，右剪剪开后会露出切面。连接全部切断，标本才可以带走、松开、再夹起来。
 
 **挑一个场景**　[正常肝脏](https://wu-make.github.io/surgical-teleop/?model=liver) · [病灶肝](https://wu-make.github.io/surgical-teleop/?model=lesion-liver) · [子宫附件](https://wu-make.github.io/surgical-teleop/?model=uterus-adnexa)
 
