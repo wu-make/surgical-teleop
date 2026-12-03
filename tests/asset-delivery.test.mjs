@@ -24,3 +24,12 @@ test('a failed primary probe can select the locked repository file; a failed rac
     assert.equal(await chooseCadBase(mirror,filename,env),works?mirror:'');
   }
 });
+test('two reachable delivery hosts can share model parts without waiting to start the first download',async()=>{
+  let finishLocal;
+  const env=environment(url=>url.startsWith(mirror)?partial():new Promise(resolve=>{finishLocal=resolve;}));
+  assert.equal(await chooseCadBase(mirror,filename,env),mirror);
+  assert.deepEqual(env.miraCadRouteHealth,{local:false,mirror:true});
+  finishLocal(partial());await new Promise(resolve=>setTimeout(resolve,0));
+  assert.equal(env.miraCadRouteHealth.local,true);
+  assert.deepEqual(JSON.parse(env.sessionStorage.getItem('mira-cad-route-v1')).health,{local:true,mirror:true});
+});

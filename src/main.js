@@ -14,7 +14,7 @@ import {advanceSimulationStep} from './simulation-step.js';
 import {FrameMetrics} from './frame-metrics.js';
 import {browserStalls} from './startup-observer.js';
 import {RuntimeAttribution} from './runtime-attribution.js';
-import {observeAssetTransfer} from './asset-download.js';
+import {observeAssetTransfer,assetRetries} from './asset-download.js';
 import {assetRoutes} from './asset-routes.js';
 import {EpisodeRecorder, episodeSample} from './episode-recorder.js';
 import {SessionExporter} from './session-exporter.js';
@@ -34,7 +34,7 @@ let activeCase=surgicalCase(new URLSearchParams(location.search).get('model')),a
 let episode;
 let runtimeProbe,view,tissue,sim,interactionController,demo,scopeNavigation,ready=false,contextLost=false,precision='normal',lastFrame=performance.now(),nextRender=0,lastRenderAt=0,fpsFrames=0,fpsSince=lastFrame,lastUI=0,fps=0,historyBusy=false,frameHandle,frameDurations=[],runtimeErrors=[];
 const startupStages=[],previousFrame={},previousRenderedFrame={};let startupDiagnostics=null;
-function preserveStartup(){startupDiagnostics??={browser:browserStalls.report({detach:true}),stages:startupStages.slice(),firstPaints:performance.getEntriesByType('paint').map(({name,startTime})=>({name,startTime})),resources:performance.getEntriesByType('resource').filter(r=>(r.name.startsWith(location.origin+'/')||globalThis.miraAssetMirror&&r.name.startsWith(globalThis.miraAssetMirror))&&/\.(?:glb(?:\.(?:cad[12]\.)?gz)?|bin(?:\.(?:sfv1|field1)\.gz)?|json|js|css)(?:\?|$)/.test(r.name)).map(r=>({path:new URL(r.name).pathname,start:r.startTime,end:r.responseEnd,durationMs:r.duration,transferBytes:r.transferSize,encodedBytes:r.encodedBodySize,decodedBytes:r.decodedBodySize,initiator:r.initiatorType,requestStart:r.requestStart,responseStart:r.responseStart}))};}
+function preserveStartup(){startupDiagnostics??={assetRetries:[...assetRetries],browser:browserStalls.report({detach:true}),stages:startupStages.slice(),firstPaints:performance.getEntriesByType('paint').map(({name,startTime})=>({name,startTime})),resources:performance.getEntriesByType('resource').filter(r=>(r.name.startsWith(location.origin+'/')||globalThis.miraAssetMirror&&r.name.startsWith(globalThis.miraAssetMirror))&&/\.(?:glb(?:\.(?:cad[12]\.)?gz(?:\.p\d+)?)?|bin(?:\.(?:sfv1|field1)\.gz)?|json|js|css)(?:\?|$)/.test(r.name)).map(r=>({path:new URL(r.name).pathname,start:r.startTime,end:r.responseEnd,durationMs:r.duration,transferBytes:r.transferSize,encodedBytes:r.encodedBodySize,decodedBytes:r.decodedBodySize,initiator:r.initiatorType,requestStart:r.requestStart,responseStart:r.responseStart}))};}
 const inputTimings=[];let exportPending=false;const sessionExporter=new SessionExporter(new Worker(new URL('./session-export-worker.js',import.meta.url),{type:'module'}));
 sessionExporter.options.onArchiveError=error=>reportError(new Error('异常记录归档失败：'+error));
 browserStalls.setArchive(message=>sessionExporter.worker.postMessage(message));
@@ -273,7 +273,7 @@ async function init(){try{
   const modelNames=Object.keys(assetRoutes).filter(name=>!name.endsWith('.bin')||name===activeCase.asset+'.bin');
   const totalBytes=modelNames.reduce((sum,name)=>sum+assetRoutes[name].bytes,0);
   observeAssetTransfer((name,bytes)=>{
-    downloads.set(name,bytes);
+    downloads.set(name,Math.max(downloads.get(name)??0,bytes));
     const now=performance.now();
     if(now-lastTransferUpdate<200||startupScreen.state!=='loading')return;
     lastTransferUpdate=now;
