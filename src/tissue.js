@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import {runCooperatively} from './cooperative-work.js';
+import {yieldPreparationTask} from './preparation-task.js';
 import { validateCut, normalizeMetadata, distanceToCut, cutBounds, nodeIndex, normalizeDeformation, deformationWeight, deformationWeightInto, deformationMinimumScale, LOCAL_TRACTION, deformPoint, inverseDeformPoint } from './tissue-worker.js';
 import { createTissueMaterial } from './tissue-material.js';
 import { TissueFragments } from './tissue-fragments.js';
@@ -6,6 +8,7 @@ import { BloodFlow } from './blood-flow.js';
 import {closestParentSurface,closestParentSegment,firstParentHit} from './tissue-contact.js';
 import {MeshBroadPhase} from './mesh-broad-phase.js';
 import {CutSpatialIndex} from './cut-spatial-index.js';
+import {loadAssetBytes} from './asset-download.js';
 import {fetchVolumeBytes} from './binary-asset.js';
 import {CUT_SWEEP} from './blade-sweep.js';
 
@@ -74,13 +77,25 @@ export class TissueVolume {
     this.worker = new Worker(new URL('./tissue-worker.js', import.meta.url), { type: 'module' });
     this.worker.onmessage = event => {
       const messageAt=performance.now(),data=event.data,decodedAt=performance.now();
-      this._receive(data,{messageAt,decodeMs:decodedAt-messageAt});
+      const delivery={messageAt,decodeMs:decodedAt-messageAt};
+      if(data.type==='init' && data.chunks?.length && this._inFlight?.command.id===data.id){
+        // The organ is still behind the loading screen. Install its initial
+        // tiles in small batches; live cuts continue to commit atomically.
+        const volume=this;
+        function* install(){
+          for(const chunk of data.chunks){volume._replaceChunk(chunk,{dynamic:false});yield;}
+        }
+        void runCooperatively(install(),{budgetMs:4,yieldFrame:yieldPreparationTask,
+          valid:()=>!this._disposed && data.epoch===this._epoch && this._inFlight?.command.id===data.id})
+          .then(work=>this._receive(data,{...delivery,initialChunksInstalled:!work.cancelled}))
+          .catch(error=>this._fail(error));
+      }else this._receive(data,delivery);
     };
     this.worker.onerror = event => this._fail(new Error(event.message || 'Tissue geometry worker failed'));
     try{
       let base = String(urlbase).replace(/\.(?:json|bin)$/, '');
       if (base.endsWith('/')) base += 'liver-volume';
-      const [metadataResponse,buffer]=await Promise.all([fetch(`${base}.json`),fetchVolumeBytes(`${base}.bin`)]);
+      const [metadataResponse,buffer]=await Promise.all([fetch(`${base}.json`),loadAssetBytes(`${base}.bin`,fetchVolumeBytes)]);
       if(this._disposed)throw new Error('TissueVolume has been disposed');
       if(!metadataResponse.ok)throw new Error('Could not load the anatomical volume metadata');
       const metadata=await metadataResponse.json();
@@ -620,7 +635,7 @@ export class TissueVolume {
       const fragmentsEnd=performance.now();
       if (data.separations) this._separations = structuredClone(data.separations);
       if (data.type === 'restore') this._restoringFragmentPoses = null;
-      for (const chunk of data.chunks) this._replaceChunk(chunk,{dynamic:data.type==='cut'||data.type==='restore'&&chunk.cutMasks.some(value=>value>0)});
+      if(!delivery.initialChunksInstalled)for (const chunk of data.chunks) this._replaceChunk(chunk,{dynamic:data.type==='cut'||data.type==='restore'&&chunk.cutMasks.some(value=>value>0)});
       Object.assign(this, data.statistics);
       const woundStart=performance.now();
       if(data.woundSelection)this._lastWoundSelection=data.woundSelection;

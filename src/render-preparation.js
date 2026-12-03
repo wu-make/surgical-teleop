@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import {runCooperatively} from './cooperative-work.js';
 import {yieldPreparationTask} from './preparation-task.js';
 
@@ -17,7 +18,24 @@ export async function prepareSceneMaterials(view,{width,height,yieldFrame=yieldP
   // their actual GL program handles: a shared material's "current program"
   // changes when the second camera compiles.
   const gl=r.getContext?.(),parallel=gl?.getExtension('KHR_parallel_shader_compile');
-  const compile=camera=>r.compile&&r.info?.programs?r.compile(scene,camera):r.compileAsync(scene,camera);
+  async function compile(camera){
+    if(!r.compile || !r.info?.programs)return r.compileAsync(scene,camera);
+    if(!scene.isScene)return r.compile(scene,camera);
+    // compile(scene, camera) also visits hidden source meshes replaced by exact
+    // draw batches and materials for the other camera. Submit only this view's
+    // draws in slices, using the full scene for its original lights and shadows.
+    const draws=[];
+    scene.traverse(object=>{if(object.material && object.layers.test(camera.layers))draws.push(object);});
+    const group=new THREE.Group();
+    function* submit(){
+      for(let at=0;at<draws.length;at+=6){
+        group.children=draws.slice(at,at+6);
+        r.compile(group,camera,scene);
+        yield;
+      }
+    }
+    await runCooperatively(submit(),{budgetMs:4,yieldFrame});
+  }
   try{
     await yieldFrame();
     inner.visible=true;scene.environmentIntensity=.34;r.toneMappingExposure=1.10;
@@ -55,6 +73,12 @@ export async function warmSceneDisplay(view,options={}){
   const r=view.renderer,scene=view.scene,inner=view.cavity.children[0],objects=[];
   const width=view.frameLayout?.width??view.stage.clientWidth,height=view.frameLayout?.height??view.stage.clientHeight;
   scene.traverse(object=>{if(object.isMesh||object.isLine||object.isPoints||object.isSprite)objects.push({object,mask:object.layers.mask,culled:object.frustumCulled,warmWorld:object.userData?.cameraSpaceWarmup?object.matrixWorld.clone():null,count:object.isInstancedMesh?object.count:null,matrix:object.isInstancedMesh&&object.count===0&&object.instanceMatrix.array.length>=16?object.instanceMatrix.array.slice(0,16):null});});
+  // Warm shaders, full vertex buffers and textures in a small offscreen viewport.
+  // Only initial GPU submission is needed here. The final transition and live
+  // render still run at the real display size, with the original samples.
+  const warmScale=Math.min(1,96/Math.max(width,height));
+  const warmWidth=Math.max(1,Math.round(width*warmScale)),warmHeight=Math.max(1,Math.round(height*warmScale));
+  const previousViewport=r.getViewport?.(new THREE.Vector4());
   const original=view.tissue?._meshes?.values().next().value,originalRecord=objects.find(record=>record.object===original);
   if(originalRecord)originalRecord.warmMask=3;
   const saved={target:r.getRenderTarget(),intensity:scene.environmentIntensity,exposure:r.toneMappingExposure,visible:inner.visible};
@@ -78,8 +102,8 @@ export async function warmSceneDisplay(view,options={}){
           record.object.layers.mask=record.warmMask??record.mask;
           record.object.frustumCulled=false;
         }
-        if(endoscopy)view.scopeFeed.capture(r,scene,camera,width,height);
-        else{r.setRenderTarget(null);r.render(scene,camera);}
+        if(endoscopy)view.scopeFeed.capture(r,scene,camera,width,height,96);
+        else{r.setRenderTarget(null);r.setViewport?.(0,0,warmWidth,warmHeight);r.render(scene,camera);}
         for(const record of group){record.object.layers.mask=0;record.object.frustumCulled=record.culled;}
         yield;
       }
@@ -93,7 +117,7 @@ export async function warmSceneDisplay(view,options={}){
       inner.visible=true;scene.environmentIntensity=.34;r.toneMappingExposure=1.10;
       view.scopeFeed.capture(r,scene,view.endoCamera,width,height);yield;
       inner.visible=false;scene.environmentIntensity=.80;r.toneMappingExposure=1.0;
-      r.setRenderTarget(null);r.render(scene,view.overviewCamera);yield;
+      r.setRenderTarget(null);r.setViewport?.(0,0,width,height);r.render(scene,view.overviewCamera);yield;
       original.layers.mask=0;original.frustumCulled=originalRecord.culled;
     }
     r.setRenderTarget(null);view.scopeFeed.blit(r,0,0,width,height);yield;
@@ -101,7 +125,7 @@ export async function warmSceneDisplay(view,options={}){
   try{return await runCooperatively(draws(),{yieldFrame:yieldPreparationTask,...options});}
   finally{
     for(const {object,mask,culled,count,matrix,warmWorld}of objects){object.layers.mask=mask;object.frustumCulled=culled;if(warmWorld){object.visible=false;object.matrixWorld.copy(warmWorld);}if(matrix){object.count=count;object.instanceMatrix.array.set(matrix);object.instanceMatrix.needsUpdate=true;}}
-    r.setRenderTarget(saved.target);scene.environmentIntensity=saved.intensity;r.toneMappingExposure=saved.exposure;inner.visible=saved.visible;
+    r.setRenderTarget(saved.target);if(previousViewport)r.setViewport(previousViewport);scene.environmentIntensity=saved.intensity;r.toneMappingExposure=saved.exposure;inner.visible=saved.visible;
     if(r.shadowMap)r.shadowMap.needsUpdate=true;
   }
 }

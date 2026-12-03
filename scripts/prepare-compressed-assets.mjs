@@ -1,3 +1,5 @@
+import {prepareFieldRecipe} from './prepare-field-recipe.mjs';
+import {packCompactCad} from './prepare-compact-cad.mjs';
 import fs from 'node:fs';
 import {gzipSync,gunzipSync} from 'node:zlib';
 import {createHash} from 'node:crypto';
@@ -12,6 +14,11 @@ for(const name of ['g1','z1','needle-driver','scissors','endoscope','patient-ski
   const transport=gzipSync(new Uint8Array(packCad(original.buffer.slice(original.byteOffset,original.byteOffset+original.byteLength))),{level:9});
   const decoded=gunzipSync(transport);
   if(!Buffer.from(unpackCad(decoded.buffer.slice(decoded.byteOffset,decoded.byteOffset+decoded.byteLength))).equals(original))throw new Error('CAD round-trip failed: '+name);
+  if (['z1','needle-driver','scissors'].includes(name)){
+    const packed=packCompactCad(original), filename=name+'.glb.cad2.gz';
+    fs.writeFileSync(new URL(filename,root),packed);
+    manifest.files[filename]={bytes:packed.length,sha256:createHash('sha256').update(packed).digest('hex')};
+  }
   const file=name+'.glb.cad1.gz';
   fs.writeFileSync(new URL(file,root),transport);
   manifest.files[file]={bytes:transport.length,sha256:createHash('sha256').update(transport).digest('hex')};
@@ -21,6 +28,7 @@ if(!gunzipSync(packed).equals(pelvic))throw new Error('Lossless pelvic volume va
 fs.writeFileSync(new URL('pelvic-volume.bin.gz',root),packed);
 for(const name of ['liver-volume','pelvic-volume']){
   const raw=fs.readFileSync(new URL(name+'.bin',root));
+  prepareFieldRecipe(name,root,manifest);
   const {dims}=JSON.parse(fs.readFileSync(new URL(name+'.json',root)));
   const transport=packVolume(raw.buffer.slice(raw.byteOffset,raw.byteOffset+raw.byteLength),dims);
   const compressed=gzipSync(transport,{level:9});

@@ -14,6 +14,8 @@ import {advanceSimulationStep} from './simulation-step.js';
 import {FrameMetrics} from './frame-metrics.js';
 import {browserStalls} from './startup-observer.js';
 import {RuntimeAttribution} from './runtime-attribution.js';
+import {observeAssetTransfer} from './asset-download.js';
+import {assetRoutes} from './asset-routes.js';
 import {EpisodeRecorder, episodeSample} from './episode-recorder.js';
 import {SessionExporter} from './session-exporter.js';
 import {prepareSceneMaterials,warmSceneDisplay} from './render-preparation.js';
@@ -32,7 +34,7 @@ let activeCase=surgicalCase(new URLSearchParams(location.search).get('model')),a
 let episode;
 let runtimeProbe,view,tissue,sim,interactionController,demo,scopeNavigation,ready=false,contextLost=false,precision='normal',lastFrame=performance.now(),nextRender=0,lastRenderAt=0,fpsFrames=0,fpsSince=lastFrame,lastUI=0,fps=0,historyBusy=false,frameHandle,frameDurations=[],runtimeErrors=[];
 const startupStages=[],previousFrame={},previousRenderedFrame={};let startupDiagnostics=null;
-function preserveStartup(){startupDiagnostics??={browser:browserStalls.report({detach:true}),stages:startupStages.slice(),firstPaints:performance.getEntriesByType('paint').map(({name,startTime})=>({name,startTime})),resources:performance.getEntriesByType('resource').filter(r=>r.name.startsWith(location.origin)&&/\.(?:glb(?:\.(?:cad1\.)?gz)?|bin(?:\.sfv1\.gz)?|json|js|css)(?:\?|$)/.test(r.name)).map(r=>({path:new URL(r.name).pathname,start:r.startTime,end:r.responseEnd,durationMs:r.duration,transferBytes:r.transferSize,encodedBytes:r.encodedBodySize,decodedBytes:r.decodedBodySize,initiator:r.initiatorType,requestStart:r.requestStart,responseStart:r.responseStart}))};}
+function preserveStartup(){startupDiagnostics??={browser:browserStalls.report({detach:true}),stages:startupStages.slice(),firstPaints:performance.getEntriesByType('paint').map(({name,startTime})=>({name,startTime})),resources:performance.getEntriesByType('resource').filter(r=>r.name.startsWith(location.origin)&&/\.(?:glb(?:\.(?:cad[12]\.)?gz)?|bin(?:\.(?:sfv1|field1)\.gz)?|json|js|css)(?:\?|$)/.test(r.name)).map(r=>({path:new URL(r.name).pathname,start:r.startTime,end:r.responseEnd,durationMs:r.duration,transferBytes:r.transferSize,encodedBytes:r.encodedBodySize,decodedBytes:r.decodedBodySize,initiator:r.initiatorType,requestStart:r.requestStart,responseStart:r.responseStart}))};}
 const inputTimings=[];let exportPending=false;const sessionExporter=new SessionExporter(new Worker(new URL('./session-export-worker.js',import.meta.url),{type:'module'}));
 sessionExporter.options.onArchiveError=error=>reportError(new Error('异常记录归档失败：'+error));
 browserStalls.setArchive(message=>sessionExporter.worker.postMessage(message));
@@ -266,7 +268,18 @@ function animate(now,verificationTick=false,advanceDemo=true){
 async function init(){try{
   let stageStart=performance.now();
   startupScreen.progress('正在载入'+activeCase.label+'、机器人和器械…');
-  let received=0;
+  let received=0,lastTransferUpdate=0;
+  const downloads=new Map();
+  const modelNames=Object.keys(assetRoutes).filter(name=>!name.endsWith('.bin')||name===activeCase.asset+'.bin');
+  const totalBytes=modelNames.reduce((sum,name)=>sum+assetRoutes[name].bytes,0);
+  observeAssetTransfer((name,bytes)=>{
+    downloads.set(name,bytes);
+    const now=performance.now();
+    if(now-lastTransferUpdate<200||startupScreen.state!=='loading')return;
+    lastTransferUpdate=now;
+    const mb=[...downloads.values()].reduce((sum,n)=>sum+n,0)/1e6;
+    startupScreen.progress('正在读取模型 · '+mb.toFixed(1)+' / '+(totalBytes/1e6).toFixed(1)+' MB');
+  });
   const modelLoaded=()=>{
     if(startupScreen.state!=='loading')return;
     received++;
@@ -286,6 +299,7 @@ async function init(){try{
       await Promise.all([timedAsset('asset-robot',()=>view.loadRobot(modelLoaded)),timedAsset('asset-assembly-anatomy',()=>view.loadAnatomy(modelLoaded))]);
     })()
   ]);
+  observeAssetTransfer(null);
   runtimeProbe=new RuntimeAttribution({gl:view.renderer.getContext(),workerUrl:new URLSearchParams(location.search).has('gpu-profile')?new URL('./runtime-heartbeat-worker.js',import.meta.url):null,measureGpu:new URLSearchParams(location.search).has('gpu-profile'),gpuIntervalMs:new URLSearchParams(location.search).get('gpu-profile')==='all'?0:200,onSample:row=>browserStalls.runtimeSample(row)});browserStalls.runtime=runtimeProbe;sim=new Simulation({ownsExtraData:true,allowToolAdvance:(side,desired)=>side!=='right'||demo?.active||!interactionController||interactionController.canAdvanceDuringCut(desired),shouldCheckpoint:()=>!geometryBusy(),getExtraData:()=>interactionController?.snapshot({forHistory:true})??tissue.snapshot(),onEvent:e=>{if(e.type!=='history')log(e.type);}});sim.select('right');sim.setCutting(true);interactionController=new InteractionController(sim,tissue,{onMessage:toast,onEvent:log,toolDirection:side=>view.assemblies?.toolDirections?.[side],toolQuaternion:side=>view.assemblies?.tools[side]?.tipQuaternion,toolBlade:side=>view.assemblies?.toolBlade(side)});demo=new GuidedDemo(sim,tissue,interactionController,{contextGuard:()=>activeCase.context==='hepatic'?view.anatomicGuard:null,wristPlanner:new WristPlanner(()=>new Worker(new URL('./guided-wrist-worker.js',import.meta.url),{type:'module'})),onMessage:toast,onChange:()=>{if(ready)updateUI();}});
   startupStages.push({name:'assets-and-volume-wall',start:stageStart,end:performance.now()});stageStart=performance.now();view.addTissue(tissue);tissue.group.rotation.x=-Math.PI/2;tissue.group.updateMatrixWorld(true);
   $('model-details').innerHTML='<p><strong>宇树 G1：</strong>官方 29 自由度 CAD，保留原始尺寸与关节层级，双臂由逆运动学驱动。原始固定手型通过掌托、绑带和球接轴夹固定器械；夹具为概念设计。器械自由移动不受机械臂可达范围阻挡；超出真实手臂可达范围时显示概念主从联接。</p><p><strong>组织解剖：</strong>肝胆场景采用 BodyParts3D 公开成人肝脏、胆囊与肝总动脉；子宫附件场景采用 HRA Visible Human Female 子宫、双侧卵巢与输卵管，保留各自原始配准与尺度。当前场景来源与体积重建说明见下方；细小表面纹理由程序材质表现。</p><p><strong>牵拉与切除：</strong>抓持实际表面，三维顶点、法线和阴影随动。剪切贯通并切断全部组织桥后，按体积连通性提取独立三维组织块，可夹持、旋转、移开、释放和再次夹取；切面及两侧封闭表面均保留。撤销同时恢复切口、组织块和夹持。牵拉为几何近似，松手组织块采用简化重力与表面接触。</p><p><strong>器械与持镜：</strong>真实 dVRK 持针钳、弯剪和内窥镜 CAD。G1 胸部 Z1 与快换耦合器为概念集成，非官方医疗配置。旋转连续多圈、无工作空间围栏，仅双器械防碰撞；这也意味着并未模拟真机电缆/关节行程。</p><p><strong>镜头：</strong>当前器械模式精确跟随正在操作的 CAD 尖端，双器械中心和牵拉协作区按显式选择工作。小幅移动即时居中，大幅切换限速转向，实体内窥镜与成像光轴一致；自动进退维持约 65 mm 观察距离，标本模式按真实包围体调整距离。关闭自动后可在主画面拖拽转向；滚轮独立调整 25–80° 光学视角，W/S 或 [ ] 控制实体进退。手动进退保留距离偏置，组织表面提供防穿透。术野与室内实体屏共用同一帧实时图像。</p>';
@@ -311,7 +325,7 @@ async function init(){try{
   if(import.meta.env.DEV&&new URLSearchParams(location.search).has('verify-blood-shader')){const {attachBloodFilmVerification}=await import('./blood-film-verification.js');attachBloodFilmVerification(view,pause);}
   if(import.meta.env.DEV&&new URLSearchParams(location.search).has('verify-environment')){const {attachEnvironmentVerification}=await import('./environment-verification.js');attachEnvironmentVerification(view,pause);}
   window.__mira={get state(){return sim.snapshot();},get metrics(){return{fps,frameMs:frameDurations.slice(),errors:[...runtimeErrors],removedVolumeMm3:tissue.removedVolumeMm3,totalVolumeMm3:tissue.totalVolumeMm3,voxelMm:tissue.voxelMm,drawCalls:view.renderer.info.render.calls,triangles:view.renderer.info.render.triangles,armErrors:{...view.armErrors},interaction:interactionController.metrics};},select:selected,reset,undo,redo:()=>undo(true),setPaused:pause,toggleCut,changeModel:changeCase,sim,get tissue(){return tissue;},view,interactionController,demo,get model(){return activeCase.id;},get ready(){return ready;}};
-}catch(e){ready=false;tissue?.dispose();console.error(e);runtimeErrors.push(String(e));startupScreen.fail(e);}}
+}catch(e){observeAssetTransfer(null);ready=false;tissue?.dispose();console.error(e);runtimeErrors.push(String(e));startupScreen.fail(e);}}
 window.addEventListener('error',e=>runtimeErrors.push(e.message));window.addEventListener('unhandledrejection',e=>runtimeErrors.push(String(e.reason)));
 window.addEventListener('beforeunload',event=>{
   if(episode && episode.phase!=='idle'){event.preventDefault();event.returnValue='';}

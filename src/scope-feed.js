@@ -56,11 +56,12 @@ gl_FragColor = texture2D( tDiffuse, clamp(feedUV * feedScale,feedClamp.xy,feedCl
     renderer.initRenderTarget?.(this.target);
   }
 
-  capture(renderer, scene, camera, width, height) {
+  capture(renderer, scene, camera, width, height, warmScissorPixels = Infinity) {
     const ratio = renderer.getPixelRatio(), w = Math.max(1, Math.round(width * ratio)), h = Math.max(1, Math.round(height * ratio));
     if (this.target.width < w || this.target.height < h) this.target.setSize(Math.max(this.target.width,w),Math.max(this.target.height,h));
     this.target.viewport.set(0,0,w,h);
-    this.target.scissor.set(0,0,w,h);this.target.scissorTest=true;
+    const sw=Math.min(w,warmScissorPixels),sh=Math.min(h,warmScissorPixels);
+    this.target.scissor.set(Math.floor((w-sw)/2),Math.floor((h-sh)/2),sw,sh);this.target.scissorTest=true;
     this.outputMaterial.uniforms.feedScale.value.set(w/this.target.width,h/this.target.height);
     this.outputMaterial.uniforms.feedClamp.value.set(.5/this.target.width,.5/this.target.height,(w-.5)/this.target.width,(h-.5)/this.target.height);
     this.resolution = { width: w, height: h };

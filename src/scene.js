@@ -127,7 +127,21 @@ export class SurgicalScene{
   }
   async loadRobot(onLoaded){
     const loader=new GLTFLoader(),gltf=await loadModel(loader,BASE+'assets/g1.glb',onLoaded),meta=g1Kinematics;this.robot.add(gltf.scene);this.robot.updateMatrixWorld(true);
-    gltf.scene.traverse(m=>{if(m.isMesh){m.castShadow=true;m.receiveShadow=true;if(!m.geometry.attributes.normal)m.geometry.computeVertexNormals();if(m.material){m.material.roughness=.38;m.material.metalness=.11;if(m.material.name==='dark'){m.material.color.set('#141a1e');m.material.roughness=.47;m.material.metalness=.08;}else if(m.material.name==='white')m.material.color.set('#d9dfde');}}});
+    const meshes=[];
+    gltf.scene.traverse(object=>{if(object.isMesh)meshes.push(object);});
+    function* prepareRobotMeshes(){
+      for(const mesh of meshes){
+        mesh.castShadow=true;mesh.receiveShadow=true;
+        if(!mesh.geometry.attributes.normal)mesh.geometry.computeVertexNormals();
+        if(mesh.material){
+          mesh.material.roughness=.38;mesh.material.metalness=.11;
+          if(mesh.material.name==='dark'){mesh.material.color.set('#141a1e');mesh.material.roughness=.47;mesh.material.metalness=.08;}
+          else if(mesh.material.name==='white')mesh.material.color.set('#d9dfde');
+        }
+        yield;
+      }
+    }
+    await runCooperatively(prepareRobotMeshes(),{budgetMs:4,yieldFrame:yieldPreparationTask});
     this.robotModel=gltf.scene;this.robotMetadata=meta;
     for(const j of meta.joints){const node=gltf.scene.getObjectByName(j.name);if(!node||j.type==='fixed')continue;node.userData.rest=node.quaternion.clone();node.userData.angle=0;node.userData.axis=new THREE.Vector3(...j.axis);node.userData.limit=j.limit||j.limits||{lower:-Math.PI,upper:Math.PI};this.joints.push(node);}
     // Nominal stable posture. The original manufacturer's mesh and joint frames are retained.

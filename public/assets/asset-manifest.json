@@ -175,6 +175,26 @@
     "hepatobiliary-context.glb.cad1.gz": {
       "bytes": 257708,
       "sha256": "426e25f4588a84dbac5d4cdc0cec1d6450524346cd400a75958d01acee79e6f2"
+    },
+    "z1.glb.cad2.gz": {
+      "bytes": 868276,
+      "sha256": "135174eaef235a142dc85a7e18452c37c33d486d3ae9c5d655022fa8e184d41a"
+    },
+    "needle-driver.glb.cad2.gz": {
+      "bytes": 551210,
+      "sha256": "cd773e5ab5467efc266f772c06ed86210d8785cbe7bca900c0d9930027698215"
+    },
+    "scissors.glb.cad2.gz": {
+      "bytes": 360776,
+      "sha256": "4c7bd4ca1260c4e57cbf9907d8ac545271ae7527ae13c4ce6ec2914404dcb4b4"
+    },
+    "liver-volume.bin.field1.gz": {
+      "bytes": 16505,
+      "sha256": "6d8956d53b25f03231517849936e235f193b554143b13f05368d0559e1461873"
+    },
+    "pelvic-volume.bin.field1.gz": {
+      "bytes": 11185,
+      "sha256": "8d5d82c19c896c20e67bc2da9028bada76b4b4dab6fe6edad705c1f34d4cc6be"
     }
   }
 }
