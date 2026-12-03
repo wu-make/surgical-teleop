@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-  <link rel="modulepreload" fetchpriority="high" crossorigin="" href="./assets/main-VQjh7pW2.js">
+  <link rel="modulepreload" fetchpriority="high" crossorigin="" href="./assets/main-BoC1yYMb.js">
 
   <meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <meta name="theme-color" content="#101819"/>
@@ -18,21 +18,25 @@
   <script>
     const volumeName = new URLSearchParams(location.search).get('model') === 'uterus-adnexa' ? 'pelvic-volume' : 'liver-volume';
     const packages = {"liver-volume.bin":"liver-volume.bin.field1.gz?rev=6d8956d53b25f032","pelvic-volume.bin":"pelvic-volume.bin.field1.gz?rev=8d5d82c19c896c20","g1.glb":"g1.glb.cad1.gz?rev=16115d5fa39ede34","z1.glb":"z1.glb.cad2.gz?rev=135174eaef235a14","needle-driver.glb":"needle-driver.glb.cad2.gz?rev=cd773e5ab5467efc","scissors.glb":"scissors.glb.cad2.gz?rev=4c7bd4ca1260c4e5","endoscope.glb":"endoscope.glb.cad1.gz?rev=dde348edfa73ff70","patient-skin.glb":"patient-skin.glb.cad1.gz?rev=4e2adeaf7c304c48","hepatobiliary-context.glb":"hepatobiliary-context.glb.cad1.gz?rev=426e25f4588a84db"};
-    const firstParts = {"g1.glb":["g1.glb.cad1.gz.p0?rev=16115d5fa39ede34","g1.glb.cad1.gz.p1?rev=16115d5fa39ede34","g1.glb.cad1.gz.p2?rev=16115d5fa39ede34","g1.glb.cad1.gz.p3?rev=16115d5fa39ede34"],"z1.glb":["z1.glb.cad2.gz.p0?rev=135174eaef235a14","z1.glb.cad2.gz.p1?rev=135174eaef235a14","z1.glb.cad2.gz.p2?rev=135174eaef235a14","z1.glb.cad2.gz.p3?rev=135174eaef235a14"],"needle-driver.glb":["needle-driver.glb.cad2.gz.p0?rev=cd773e5ab5467efc","needle-driver.glb.cad2.gz.p1?rev=cd773e5ab5467efc","needle-driver.glb.cad2.gz.p2?rev=cd773e5ab5467efc"]};
+    const firstParts = {"g1.glb":["g1.glb.cad1.gz.p0?rev=16115d5fa39ede34"],"z1.glb":["z1.glb.cad2.gz.p0?rev=135174eaef235a14"],"needle-driver.glb":["needle-driver.glb.cad2.gz.p0?rev=cd773e5ab5467efc"]};
     const compact = typeof Worker === 'function' && typeof DecompressionStream === 'function' && window.crypto?.subtle;
     const asset = name => compact && packages[name] ? packages[name] : name;
     const cad = ['g1','z1','needle-driver','scissors','endoscope','patient-skin','hepatobiliary-context'];
     const mirror = "https://raw.githubusercontent.com/wu-make/surgical-teleop/4bf6cb14175fbac1fd712be0f246948b353ee7f5/public/assets/";
     const choose = async function chooseCadBase(mirror2, file, env = globalThis) {
   if (!mirror2 || !file || env.location.origin !== "https://wu-make.github.io") return "";
+  const health = env.miraCadRouteHealth = { local: false, mirror: false };
   const key = "mira-cad-route-v1";
   try {
     const saved = JSON.parse(env.sessionStorage.getItem(key));
-    if (saved && Date.now() - saved.at < 6e5) return saved.mirror ? mirror2 : "";
+    if (saved && Date.now() - saved.at < 6e5) {
+      Object.assign(health, saved.health);
+      return saved.mirror ? mirror2 : "";
+    }
   } catch {
   }
   const primary = new AbortController(), alternate = new AbortController();
-  let delayTimer;
+  let delayTimer, skipUnstartedMirror;
   const deadline = setTimeout(() => {
     primary.abort();
     alternate.abort();
@@ -43,24 +47,39 @@
     if (response.status !== 206) throw new Error("Range probe unavailable");
     const prefix = new Uint8Array(await response.arrayBuffer());
     if (prefix.length !== 131072 || prefix[0] !== 31 || prefix[1] !== 139) throw new Error("Invalid range probe");
+    health[base ? "mirror" : "local"] = true;
     return base;
   }
-  try {
-    const base = await Promise.any([probe("", primary), new Promise((resolve, reject) => {
-      delayTimer = setTimeout(() => probe(mirror2, alternate).then(resolve, reject), 250);
-    })]);
+  let selected;
+  function remember() {
+    if (selected === void 0) return;
     try {
-      env.sessionStorage.setItem(key, JSON.stringify({ at: Date.now(), mirror: !!base }));
+      env.sessionStorage.setItem(key, JSON.stringify({ at: Date.now(), mirror: !!selected, health }));
     } catch {
     }
-    return base;
-  } catch {
-    return "";
-  } finally {
+  }
+  const probes = [probe("", primary), new Promise((resolve, reject) => {
+    skipUnstartedMirror = () => {
+      clearTimeout(delayTimer);
+      resolve("");
+    };
+    delayTimer = setTimeout(() => {
+      skipUnstartedMirror = null;
+      probe(mirror2, alternate).then(resolve, reject);
+    }, 250);
+  })];
+  Promise.allSettled(probes).then(() => {
     clearTimeout(deadline);
     clearTimeout(delayTimer);
-    primary.abort();
-    alternate.abort();
+    remember();
+  });
+  try {
+    selected = await Promise.any(probes);
+    if (selected === "") skipUnstartedMirror?.();
+    remember();
+    return selected;
+  } catch {
+    return "";
   }
 };
     window.miraAssetMirror = location.origin === 'https://wu-make.github.io' ? mirror : '';
@@ -86,7 +105,7 @@
   </script>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23101819'/%3E%3Cpath d='M14 43V21l18 16 18-16v22' fill='none' stroke='%238ce2c2' stroke-width='5'/%3E%3C/svg%3E"/>
   <title>MIRA · 宇树 G1 双臂手术机器人模拟器 | Unitree G1 Surgical Robot Simulator</title>
-  <script type="module" crossorigin src="./assets/index-DbWho8xX.js"></script>
+  <script type="module" crossorigin src="./assets/index-KwaW7Sqm.js"></script>
   <link rel="modulepreload" crossorigin href="./assets/preparation-task-2K6Nj1Od.js">
   <link rel="stylesheet" crossorigin href="./assets/index-BHzwdQD8.css">
 </head>
