@@ -1,6 +1,10 @@
 
 .episode-panel{padding:12px 16px;border-bottom:1px solid var(--line)}
 .episode-controls,.episode-info{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.episode-settings{margin-top:8px;display:grid;gap:6px;font-size:11px}
+.episode-settings label,.episode-settings>div{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.episode-settings input{min-width:80px;flex:1;background:#131a1a;color:inherit;border:1px solid var(--line);border-radius:4px;padding:5px}
+.episode-settings button{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .episode-controls strong{font-size:12px;margin-right:auto}
 .episode-controls select,.episode-controls button{padding:5px 8px}
 .episode-controls button{color:var(--green)}

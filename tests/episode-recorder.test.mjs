@@ -1,7 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {nextAction} from '../src/episode-action.js';
 import {jointNames, SampleClock} from '../src/episode-recorder.js';
 
+test('learning pairs use the next setpoint and never bridge a missed slot or reset', () => {
+  const arm={target_m:[1,2,3],wrist_rad:[.1,.2,.3],jaw_open:.5};
+  const a={slot:0,t_ms:0,sim_s:1,case_id:'liver',segment:0};
+  const b={...a,slot:1,t_ms:34,sim_s:1.03,left:arm,right:arm,scope:{command:[.09,0,0,0,55],follow:true}};
+  assert.deepEqual(nextAction(a,b).arms,[1,2,3,.1,.2,.3,.5,1,2,3,.1,.2,.3,.5]);
+  for(const change of [{segment:1},{slot:2},{paused:true},{case_id:'pelvis'},{sim_s:0}])
+    assert.equal(nextAction(a,{...b,...change}),null);
+  assert.equal(nextAction(a,null),null);
+});
 test('each G1 arm exports the seven named joints in proximal to distal order', () => {
   for (const side of ['left','right']) {
     assert.equal(new Set(jointNames[side]).size, 7);

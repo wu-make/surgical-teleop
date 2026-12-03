@@ -8,6 +8,7 @@ function armState(side, view, state) {
   return {
     q_rad: jointNames[side].map(name => view._jointByName.get(name).userData.angle),
     tip_m: tip.tipPosition.toArray(), tip_xyzw: tip.tipQuaternion.toArray(),
+    hand_m: view.handPositions[side].toArray(), hand_xyzw: view.handQuaternions[side].toArray(),
     target_m: [...tool.position], wrist_rad: [...tool.wrist], jaw_open: tool.jaw,
     ik_error_m: view.armErrors[side]
   };
@@ -15,11 +16,13 @@ function armState(side, view, state) {
 
 export function episodeSample({sim, view, tissue, controller, demo, assist, keys}) {
   const state = sim.state, camera = view.endoCamera;
+  const {width,height,mini} = view.lastCameraLayout;
   return {
+    inset_xywh_normalized:[mini.x/width, 1-(mini.y+mini.height)/height, mini.width/width, mini.height/height],
     sim_s: state.elapsed, view: view.mode, selected: state.selected,
     keys: [...keys].sort(), demo: demo.active, paused: state.paused, cutting_enabled: state.cutting,
     boundary_assist: assist, left: armState('left', view, state), right: armState('right', view, state),
-    scope: {position_m: camera.position.toArray(), orientation_xyzw: camera.quaternion.toArray(), fov_deg: camera.fov},
+    scope: {command:[state.scope.depth,state.scope.yaw,state.scope.pitch,state.scope.roll,camera.fov],follow:state.scope.follow,position_m: camera.position.toArray(), orientation_xyzw: camera.quaternion.toArray(), fov_deg: camera.fov, projection_column_major:camera.projectionMatrix.toArray()},
     grasp: controller.grasp ? (controller.grasp.fragmentId ?? 'attached') : null,
     removed_mm3: tissue.removedVolumeMm3, fragments: tissue.fragments.items.size,
     collision_blocked: !!state.collision?.blocked
@@ -40,26 +43,52 @@ export class SampleClock {
 }
 
 export class EpisodeRecorder {
-  constructor({canvas, button, rate, status, download, focus, model, snapshot}) {
-    Object.assign(this, {canvas, button, rate, status, download, focus, model, snapshot});
+  constructor({canvas, button, rate, status, download, folder, storage, task, focus, model, snapshot}) {
+    Object.assign(this, {canvas, button, rate, status, download, folder, storage, task, focus, model, snapshot});
+    this.segment = 0;
+    if (!window.showDirectoryPicker) storage.value = 'zip';
+    storage.options[0].disabled = !window.showDirectoryPicker;
+    folder.onclick = () => this.chooseFolder();
+    storage.onchange = () => this.syncControls();
     this.phase = 'idle';
     button.onclick = () => this.phase === 'recording' ? this.stop('button') : this.start();
     this.show('idle', '');
+  }
+  async chooseFolder() {
+    if (this.phase !== 'idle') return false;
+    try {
+      this.directory = await window.showDirectoryPicker({mode:'readwrite',id:'mira-training-data'});
+      this.folder.textContent = this.directory.name + ' · 更换';
+      return true;
+    } catch (error) {
+      if (error.name !== 'AbortError') this.status.textContent = '目录不可写，请选择其他目录或 ZIP 下载。';
+      return false;
+    }
+  }
+  syncControls() {
+    const busy = this.phase !== 'idle';
+    const locked = this.phase === 'starting' || this.phase === 'saving';
+    for (const node of [this.rate,this.storage,this.task,this.folder]) if (node.disabled !== busy) node.disabled=busy;
+    if(this.folder.hidden !== (this.storage.value!=='folder'))this.folder.hidden=this.storage.value!=='folder';
+    if(this.button.disabled!==locked)this.button.disabled=locked;
   }
   show(phase, message) {
     this.phase = phase;
     this.button.disabled = phase === 'starting' || phase === 'saving';
     this.button.textContent = {idle:'开始记录', starting:'准备中…', recording:'结束并保存', saving:'正在保存…'}[phase];
     this.button.setAttribute('aria-pressed', String(phase === 'recording'));
-    this.rate.disabled = phase !== 'idle';
+    this.syncControls();
     this.status.textContent = message;
   }
-  start() {
+  async start() {
     if (this.phase !== 'idle') return;
     if (!globalThis.VideoFrame || !globalThis.Worker) {
       this.show('idle', '此浏览器缺少视频编码支持，请用桌面 Chrome 或 Edge 打开。');
       return;
     }
+    if (this.storage.value === 'folder' && !this.directory && !await this.chooseFolder()) return;
+    if (this.phase !== 'idle') return;
+    this.segment = 0;
     this.hz = Number(this.rate.value);
     this.clock = new SampleClock(this.hz);
     this.inFlight = 0; this.count = 0; this.lastSecond = -1;
@@ -78,6 +107,11 @@ export class EpisodeRecorder {
           case 'accepted': this.inFlight--; break;
           case 'failed': this.fail(data.message); break;
           case 'saved':
+            if (data.directoryName) {
+              this.cleanup();
+              this.show('idle', (data.reason==='button'?'已保存至 ':'录制中断，请检查 · ') + this.directory.name + '/' + data.directoryName + ' · ' + data.count + ' 帧');
+              break;
+            }
             if (this.download.hasAttribute('href')) URL.revokeObjectURL(this.download.href);
             this.download.href = URL.createObjectURL(data.blob);
             this.download.download = data.filename;
@@ -89,21 +123,30 @@ export class EpisodeRecorder {
         }
       };
       worker.postMessage({type:'start', hz:this.hz, width:this.width, height:this.height,
+        parent:this.storage.value==='folder'?this.directory:null, instruction:this.task.value.trim(),
         model:this.model(), appEntry:document.querySelector('script[type="module"][src]')?.src.split('/').pop(), jointNames, created:new Date().toISOString()});
       this.focus();
     } catch (error) { this.fail(error.message); }
   }
   frame(now, keys) {
     if (this.phase !== 'recording') return;
-    if (this.canvas.width !== this.width || this.canvas.height !== this.height) {
-      this.stop('画幅已改变'); return;
-    }
     const time = this.clock.take(now);
     if (!time || this.inFlight >= 3) return;
     let frame;
     try {
-      const row = {...time, ...this.snapshot(keys)};
-      frame = new VideoFrame(this.canvas, {timestamp:time.t_ms * 1000, duration:Math.round(1e6 / this.hz)});
+      let image=this.canvas;
+      const scale=Math.min(this.width/image.width,this.height/image.height);
+      const w=Math.round(image.width*scale), h=Math.round(image.height*scale);
+      const x=Math.floor((this.width-w)/2), y=Math.floor((this.height-h)/2);
+      if (image.width!==this.width || image.height!==this.height) {
+        this.fit ??= document.createElement('canvas');
+        if(this.fit.width!==this.width || this.fit.height!==this.height){this.fit.width=this.width;this.fit.height=this.height;}
+        const ctx=this.fit.getContext('2d',{alpha:false});
+        ctx.fillStyle='black';ctx.fillRect(0,0,this.width,this.height);ctx.drawImage(image,x,y,w,h);
+        image=this.fit;
+      }
+      const row = {...time, case_id:this.model(),segment:this.segment,image_xywh:[x,y,w,h],...this.snapshot(keys)};
+      frame = new VideoFrame(image, {timestamp:time.t_ms * 1000, duration:Math.round(1e6 / this.hz)});
       this.worker.postMessage({type:'frame', frame, row}, [frame]);
       this.count++; this.inFlight++;
       const second = Math.floor(time.t_ms / 1000);
@@ -115,8 +158,8 @@ export class EpisodeRecorder {
   }
   stop(reason) {
     if (!['starting','recording'].includes(this.phase)) return;
-    if (!this.count) { this.cleanup(); this.show('idle', '本次尚未采到画面 · ' + reason); return; }
-    this.show('saving', '正在打包视频与轨迹…');
+    if (!this.count && this.phase==='starting') return;
+    this.show('saving', '正在写入最后一帧并校验…');
     this.worker.postMessage({type:'stop', reason, slots:this.clock.next});
   }
   cleanup() { this.worker?.terminate(); this.worker = null; }

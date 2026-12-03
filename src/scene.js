@@ -347,7 +347,7 @@ export class SurgicalScene{
     // setSize clears the WebGL drawing buffer. Apply it only here, immediately
     // followed by the complete two-view draw in the same synchronous task.
     // A ResizeObserver must never expose a cleared canvas before the next RAF.
-    const layout=this.frameLayout;this.resize(layout);
+    const layout=this.frameLayout;this.lastCameraLayout=layout;this.resize(layout);
     const {filmEnd,batchEnd}=prepareExactGeometry(this);
     const r=this.renderer,{width:w,height:h,mini}=layout;
     if(w<1||h<1)return;

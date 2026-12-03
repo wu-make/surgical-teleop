@@ -14,7 +14,7 @@
 
 ## 录一段自己的双臂示范
 
-想拿一段「左手牵住、右手剪开」的数据试试模仿学习？打开网页，在右侧 **示范采集** 选 10、20、30 或 60 Hz，点 **开始记录**，然后照常操作。点 **结束并保存** 会下载一个 ZIP。可以先用 30 Hz 录十几秒，看看自己的剪刀是从哪一帧开始闭合的。
+想拿一段「左手牵住、右手剪开」的数据试试模仿学习？打开网页，在右侧 **示范采集** 选 10、20、30 或 60 Hz，先点 **选择目录**，填一句这次要做的事，例如「左钳抬起组织，右剪沿连接处剪开」。点 **开始记录** 后，网站会在所选位置新建一段独立的录制目录，边操作边写入。点 **结束并保存**，等面板显示目录名就可以读取。桌面 Chrome 和 Edge 支持直接写目录，也可以选择结束时下载 ZIP。可以先用 30 Hz 录十几秒，看看自己的剪刀是从哪一帧开始闭合的。
 
 [下载一段病灶肝剪切样例（ZIP）](https://wu-make.github.io/surgical-teleop/media/mira-episode.zip)，可以先试自己的读取脚本。包里有手术画面、逐帧轨迹和字段说明。每只手都有 7 个 G1 仿真关节角、器械尖端位姿和钳口开度，还能读到当时选中的器械、按键和剪切耗损体积。视频与轨迹共用时间戳。用下面这几行 Python 就能从解压后的目录读出第一帧。
 
@@ -25,6 +25,8 @@ with open("trajectory.jsonl", encoding="utf-8") as f:
     frame = json.loads(next(f))
 print(frame["t_ms"], frame["left"]["q_rad"], frame["right"]["jaw_open"])
 ```
+
+**用作 VLA 训练样本**　解压样例或选中自己的录制目录，安装 `av numpy torch`，运行 `python scripts/read_episode.py 录制目录`。脚本逐帧读入 RGB 图像、任务文字、52 维状态、14 维双臂动作以及 5 维持镜指令。状态包含双臂关节角、掌心和器械尖端位姿、钳口开度、内窥镜位姿与视场角。动作是下一采样时刻实际采用的笛卡尔控制目标。脚本跳过末帧、暂停、缺帧和重置边界；训练特定策略时可以在读取后做尺寸调整、动作归一化或分块。视频保留了主视角和小窗，轨迹标明两个视图的位置。
 
 For imitation learning experiments, each recorded demonstration pairs video frames with the simulated Unitree G1 arm joints, instrument poses and operator inputs. Read `manifest.json` for joint order, units, achieved sampling rate and skipped slots. [Recording guide](https://wu-make.github.io/surgical-teleop/guide/#recording)
 
