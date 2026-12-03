@@ -28,24 +28,42 @@ function decode(bytes,route,name) {
   });
 }
 
+async function receive(url,name,route,allowFailover) {
+  const controller=new AbortController();
+  let timer,received=0,lastPing=0;
+  function markProgress(){
+    if(!allowFailover)return;
+    const now=performance.now();
+    if(timer && now-lastPing<500)return;
+    lastPing=now;clearTimeout(timer);timer=setTimeout(()=>controller.abort(),12000);
+  }
+  try{
+    markProgress();
+    const response=await fetch(url,{cache:'force-cache',signal:controller.signal});
+    if(!response.ok)throw new Error('Model download failed');
+    const observer=transferObserver;
+    if(!response.body || typeof TransformStream!=='function')return await response.arrayBuffer();
+    const stream=response.body.pipeThrough(new TransformStream({transform(chunk,writer){
+      markProgress();received+=chunk.byteLength;
+      observer?.(name,Math.min(received,route.bytes));writer.enqueue(chunk);
+    }}));
+    return await new Response(stream).arrayBuffer();
+  }finally{clearTimeout(timer);}
+}
+
 export async function loadAssetBytes(url,fallback){
   const name=url.slice(url.lastIndexOf('/')+1),route=assetRoutes[name];
   if(route && globalThis.Worker && globalThis.DecompressionStream && globalThis.crypto?.subtle){
-    try{
-      // The content-keyed URL matches the HTML preload and survives repeat visits.
-      const response=await fetch(url.slice(0,url.length-name.length)+route.path,{cache:'force-cache'});
-      if(!response.ok)throw new Error('Model download failed');
-      let body=response;
-      const observer=transferObserver;
-      if(observer && response.body && typeof TransformStream==='function'){
-        let received=0;
-        const stream=response.body.pipeThrough(new TransformStream({transform(chunk,controller){
-          received+=chunk.byteLength;observer(name,Math.min(received,route.bytes));controller.enqueue(chunk);
-        }}));
-        body=new Response(stream);
-      }
-      return await decode(await body.arrayBuffer(),route,name);
-    }catch{/* Reuse the existing lossless source and older-browser recovery path. */}
+    const local=url.slice(0,url.length-name.length);
+    const mirror=route.codec!=='field1' && globalThis.miraAssetMirror;
+    const preferred=mirror && await globalThis.miraCadBase;
+    const bases=mirror?(preferred?[mirror,local]:[local,mirror]):[local];
+    for(let i=0;i<bases.length;i++){
+      try {
+        const bytes=await receive(bases[i]+route.path,name,route,i+1<bases.length);
+        return await decode(bytes,route,name);
+      }catch{/* Retry the other delivery path before falling back to the original. */}
+    }
   }
   return fallback(url);
 }

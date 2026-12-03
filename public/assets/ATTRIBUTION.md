@@ -1,6 +1,6 @@
 # Asset provenance and reuse
 
-All binary assets in this directory are locally served. The demo does not request a third-party model CDN at runtime. `asset-manifest.json` records checksums, file sizes, and the selected source revisions. No private project documents, patient records, or proposal text are included in this directory.
+Self-hosted copies load models from the local assets directory. On the public GitHub Pages site, a short range probe compares Pages with this repository’s pinned raw GitHub files. The browser checks the decoded CAD against the source SHA-256 before using it. `asset-manifest.json` records checksums, file sizes, and the selected source revisions. No private project documents, patient records, or proposal text are included in this directory.
 
 ## Unitree G1 and Z1
 

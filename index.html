@@ -19,16 +19,24 @@
     const compact = typeof Worker === 'function' && typeof DecompressionStream === 'function' && window.crypto?.subtle;
     const asset = name => compact && packages[name] ? packages[name] : name;
     const cad = ['g1','z1','needle-driver','scissors','endoscope','patient-skin','hepatobiliary-context'];
-    for (const file of [asset(volumeName + '.bin'), volumeName + '.json', ...cad.map(name => asset(name + '.glb'))]) {
+    const mirror = /*CAD_MIRROR*/ "";
+    const choose = /*ROUTE_SELECTOR*/ (() => Promise.resolve(""));
+    window.miraAssetMirror = location.origin === 'https://wu-make.github.io' ? mirror : '';
+    window.miraCadBase = compact ? choose(window.miraAssetMirror,packages['g1.glb']) : Promise.resolve('');
+    function preload(file, base='./assets/') {
       const link = document.createElement('link');
       link.rel = 'preload';
       link.as = 'fetch';
       // Let the UI and small anatomy recipe start before bulk CAD consumes the connection.
       if (file.includes('.glb')) link.fetchPriority = 'low';
       link.crossOrigin = 'anonymous';
-      link.href = './assets/' + file;
+      link.href = base + file;
       document.head.append(link);
     }
+    preload(asset(volumeName + '.bin'));preload(volumeName + '.json');
+    window.miraCadBase.then(base => {
+      for (const name of cad) preload(asset(name + '.glb'),base || './assets/');
+    });
   </script>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23101819'/%3E%3Cpath d='M14 43V21l18 16 18-16v22' fill='none' stroke='%238ce2c2' stroke-width='5'/%3E%3C/svg%3E"/>
   <title>MIRA · 宇树 G1 双臂手术机器人模拟器 | Unitree G1 Surgical Robot Simulator</title>
