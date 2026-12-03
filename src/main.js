@@ -100,7 +100,7 @@ async function changeCase(id){
     view.anatomicContext.visible=definition.context==='hepatic';
     sim.reset();sim.select('right');sim.setCutting(true);positionCaseTools();view.resetPresentation(sim.state);view.update(sim.state,0);
     startupScreen.progress('准备'+definition.label+'的完整组织、切面与血液材质…');
-    await prepareSceneMaterials(view,{width:Math.max(screen.width,innerWidth),height:Math.max(screen.height,innerHeight)});
+    await prepareSceneMaterials(view,view.frameLayout);
     await warmSceneDisplay(view);previous.dispose();
     frameStats.clear();browserStalls.clear();assistStatus={engaged:false};assistEnabled=true;
     const url=new URL(location.href);if(definition.id==='liver')url.searchParams.delete('model');else url.searchParams.set('model',definition.id);history.replaceState(null,'',url);
@@ -137,7 +137,7 @@ function selected(id){if(historyBusy)return;demo?.stop('');clearInput();sim.sele
 function pause(value){if(historyBusy)return;if(value)interactionController?.breakCutTrajectory();clearInput();sim.setPaused(value);updateUI();}
 function toggleFollow(){if(historyBusy)return;clearInput();sim.setScopeFollow(!sim.state.scope.follow);toast(sim.state.scope.follow?'内窥镜跟随当前控制目标':'自动跟随已关闭：拖拽转向，滚轮光学变焦；W/S 或 [ ] 控制进退');updateUI();}
 function toggleCut(){if(historyBusy)return;if(sim.state.selected==='scope'){toast('请选择左钳或右剪后操作');return;}const enable=!sim.state.cutting;demo?.stop('');if(enable)sim.checkpoint('启用剪切',()=>interactionController.snapshot({forHistory:true}),{takeOwnership:true});interactionController.breakCutTrajectory();sim.setCutting(enable);interactionController.lastCut=null;updateUI();}
-function switchView(mode){scopeNavigation?.cancel();view.setMode(mode|| (view.mode==='endo'?'overview':'endo'));$('view-endo').classList.toggle('active',view.mode==='endo');$('view-overview').classList.toggle('active',view.mode==='overview');$('endo-overlay').hidden=view.mode!=='endo';$('mini-title').textContent=view.mode==='endo'?'系统总览':'内窥镜 LIVE';$('mini-caption').textContent=view.mode==='endo'?'UNITREE G1 + 胸部持镜概念集成':'同一三维场景 · 实时内窥镜';$('stage').focus({preventScroll:true});}
+function switchView(mode){scopeNavigation?.cancel();const previousMode=view.mode;view.setMode(mode|| (view.mode==='endo'?'overview':'endo'));if(episode && view.mode!==previousMode)episode.segment++;$('view-endo').classList.toggle('active',view.mode==='endo');$('view-overview').classList.toggle('active',view.mode==='overview');$('endo-overlay').hidden=view.mode!=='endo';$('mini-title').textContent=view.mode==='endo'?'系统总览':'内窥镜 LIVE';$('mini-caption').textContent=view.mode==='endo'?'UNITREE G1 + 胸部持镜概念集成':'同一三维场景 · 实时内窥镜';$('stage').focus({preventScroll:true});}
 async function undo(redo=false){if(historyBusy||!ready)return;if(geometryBusy()){toast('正在完成已记录的剪切，请完成后撤销或重做');return;}demo?.stop('');historyBusy=true;clearInput();updateUI();try{const current=interactionController.snapshot();const action=redo?sim.redo(current):sim.undo(current);if(!action){toast(redo?'没有可重做的操作':'没有可撤销的操作');return;}view.releaseKinematicGuard();if(action.hasExtraData)await interactionController.restore(action.extraData);sim.setCutting(false);toast((redo?'已重做：':'已撤销：')+action.label);log(redo?'redo':'undo');}catch(e){reportError(e);}finally{historyBusy=false;updateUI();}}
 async function reset({forExample=false}={}){
   if(historyBusy||!ready)return false;

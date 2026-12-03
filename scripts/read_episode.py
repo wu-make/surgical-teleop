@@ -39,7 +39,12 @@ class MiraEpisodes(IterableDataset):
                 if frame is None or line is None:
                     raise ValueError(f"{folder}: unequal frame and trajectory counts")
                 row = json.loads(line)
-                if row["frame_index"] != count or abs(float(frame.pts * frame.time_base) * 1000 - row["t_ms"]) > 1:
+                if frame.pts is None:
+                    raise ValueError(f"{folder}: missing video timestamp at frame {count}")
+                pts_ms = float(frame.pts * frame.time_base) * 1000
+                if count == 0:
+                    origin_ms = pts_ms - row["t_ms"]
+                if row["frame_index"] != count or abs(pts_ms - origin_ms - row["t_ms"]) > 1:
                     raise ValueError(f"{folder}: timestamp mismatch at frame {count}")
                 count += 1
                 action = row["action"]

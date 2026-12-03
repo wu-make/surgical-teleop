@@ -28,6 +28,8 @@ print(frame["t_ms"], frame["left"]["q_rad"], frame["right"]["jaw_open"])
 
 **用作 VLA 训练样本**　解压样例或选中自己的录制目录，安装 `av numpy torch`，运行 `python scripts/read_episode.py 录制目录`。脚本逐帧读入 RGB 图像、任务文字、52 维状态、14 维双臂动作以及 5 维持镜指令。状态包含双臂关节角、掌心和器械尖端位姿、钳口开度、内窥镜位姿与视场角。动作是下一采样时刻实际采用的笛卡尔控制目标。脚本跳过末帧、暂停、缺帧和重置边界；训练特定策略时可以在读取后做尺寸调整、动作归一化或分块。视频保留了主视角和小窗，轨迹标明两个视图的位置。
 
+录制中可以切换模型。跨模型的录制会在清单中标为 `mixed`，`scene_segments` 列出了每段的模型、视角和首末帧编号（含两端）。逐帧的 `case_id` 对应当时的模型。切换前的最后一帧没有下一步动作，读取器会跳过它。
+
 For imitation learning experiments, each recorded demonstration pairs video frames with the simulated Unitree G1 arm joints, instrument poses and operator inputs. Read `manifest.json` for joint order, units, achieved sampling rate and skipped slots. [Recording guide](https://wu-make.github.io/surgical-teleop/guide/#recording)
 
 ## 先认识一下界面

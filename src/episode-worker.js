@@ -5,6 +5,7 @@ import {downloadZip} from 'client-zip';
 
 let session, output, source, filename, codec, count = 0, chain = Promise.resolve(), failed = false;
 const packets = new Set(), timestamps = [], lines = [];
+const sceneSegments=[];
 let directory, trackWriter, previous, bytesWritten=0, lastFlush=0;
 let stagingRoot;
 async function discardStaging(){
@@ -24,6 +25,12 @@ async function flushTrack() {
 }
 async function writeRow(row, next) {
   row.action=nextAction(row,next);
+  const last=sceneSegments.at(-1);
+  if(last && last.segment===row.segment && last.case_id===row.case_id && last.view===row.view){
+    last.last_frame=row.frame_index;
+  }else{
+    sceneSegments.push({case_id:row.case_id,segment:row.segment,view:row.view,first_frame:row.frame_index,last_frame:row.frame_index});
+  }
   lines.push(JSON.stringify(row)+'\n');
   if(trackWriter && (row.frame_index===0 || row.t_ms-lastFlush>=250)) {
     await flushTrack(); lastFlush=row.t_ms;
@@ -53,7 +60,9 @@ async function start(message) {
     const video=await directory.getFileHandle(filename,{create:true});
     target=new StreamTarget(await video.createWritable());
   } else target=new BufferTarget();
-  output = new Output({target, format:codec === 'avc' ? new Mp4OutputFormat({fastStart:directory?'fragmented':false}) : new WebMOutputFormat()});
+  // Both filesystem and buffer targets support seeking. A single MP4 sample
+  // table preserves irregular presentation intervals across scene changes.
+  output = new Output({target, format:codec === 'avc' ? new Mp4OutputFormat({fastStart:false}) : new WebMOutputFormat()});
   source = new VideoSampleSource({codec, bitrate, latencyMode:'quality', keyFrameInterval:2,
     onEncodedPacket: packet => packets.add(Math.round(packet.timestamp * 1000))});
   output.addVideoTrack(source);
@@ -83,20 +92,22 @@ async function finish({reason, slots}) {
   }
   const last = timestamps.at(-1);
   const actualHz = last ? Number(((count - 1) * 1000 / last).toFixed(2)) : null;
+  const caseIds=[...new Set(sceneSegments.map(s=>s.case_id))];
   const meta = {
     schema:'mira.episode.v2', status:reason==='button'?'complete':'interrupted',
     instruction:session.instruction || '在仿真场景中用双臂操作组织。',
     instruction_source:session.instruction?'operator':'generic-default',
     simulator:'https://github.com/wu-make/surgical-teleop',
     app_entry:session.appEntry, asset_credits:'https://wu-make.github.io/surgical-teleop/assets/ATTRIBUTION.md',
-    created_utc:session.created, case_id:session.model, requested_hz:session.hz,
+    created_utc:session.created, initial_case_id:session.model, case_id:caseIds.length===1?caseIds[0]:'mixed',
+    case_ids:caseIds,scene_segments:sceneSegments,requested_hz:session.hz,
     actual_hz:actualHz, samples:count, skipped_slots:slots-count, last_sample_ms:last, stop_reason:reason,
     video:{file:filename, codec, width:session.width, height:session.height, content:'Rendered scene with both views, without HTML controls or audio.'},
     joint_names:session.jointNames, frame:'Three.js right-handed world, +Y up. Camera looks along local -Z.',
     units:{q_rad:'G1 simulated joint angles in radians, ordered by joint_names for each arm',tip_m:'rendered instrument tip world position in metres',
       tip_xyzw:'rendered tip world quaternion, x y z w',target_m:'commanded tool position in world metres',
       wrist_rad:'commanded pitch, yaw, roll in radians',jaw_open:'0 closed, 1 open',ik_error_m:'hand coupling position error in metres'},
-    timing:'Rows in presentation order. Video frame PTS in milliseconds equals t_ms. slot is the zero-based nominal sample slot. Gaps are not interpolated. sim_s is the simulator clock and can pause or reset.',
+    timing:'Rows in presentation order. Align the first video PTS with the first t_ms and compare elapsed milliseconds for all subsequent frames. slot is the zero-based nominal sample slot. Gaps are not interpolated. sim_s is the simulator clock and can pause or reset.',
     action_space:{arms:'14 absolute simulated tool setpoints; left then right, each [world x,y,z metres, wrist pitch,yaw,roll radians, jaw_open 0..1].',scope:'Next [insertion metres, yaw, pitch, roll radians, FOV degrees].',alignment:'action is the next applied setpoint paired with the current image. Null at the final sample, a pause, missing slot or scene discontinuity.'},
     image_geometry:'image_xywh is the fitted composite frame in output pixels; inset_xywh_normalized describes the second view inside it, origin top left. The scope projection matrix is column-major OpenGL; the inset occludes part of the main view.',
     actions:'keys are the effective motion controls on this update (KeyboardEvent.code, also for panel holds). selected identifies the controlled tool. demo marks automated motion.',
