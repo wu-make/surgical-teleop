@@ -1,10 +1,15 @@
 import {nextAction} from './episode-action.js';
+import {createTrail} from './episode-destination.js';
 import {BufferTarget, StreamTarget, Output, Mp4OutputFormat, WebMOutputFormat, VideoSampleSource, VideoSample, canEncodeVideo} from 'mediabunny';
 import {downloadZip} from 'client-zip';
 
 let session, output, source, filename, codec, count = 0, chain = Promise.resolve(), failed = false;
 const packets = new Set(), timestamps = [], lines = [];
 let directory, trackWriter, previous, bytesWritten=0, lastFlush=0;
+let stagingRoot;
+async function discardStaging(){
+  if(stagingRoot && directory)await stagingRoot.removeEntry(directory.name,{recursive:true}).catch(()=>{});
+}
 const utf8=new TextEncoder();
 async function writeManifest(value) {
   const handle=await directory.getFileHandle('manifest.json',{create:true});
@@ -36,9 +41,12 @@ async function start(message) {
   if (!codec) throw new Error('当前浏览器无法编码此画幅，请试用桌面 Chrome 或 Edge。');
   filename = codec === 'avc' ? 'scene.mp4' : 'scene.webm';
   let target;
-  if(session.parent) {
-    const id='mira-'+session.model+'-'+session.created.replace(/[:.]/g,'-')+'-'+crypto.randomUUID().slice(0,8);
-    directory=await session.parent.getDirectoryHandle(id,{create:true});
+  if(session.parent)directory=await createTrail(session.parent);
+  else if(session.archive && navigator.storage?.getDirectory){
+    stagingRoot=await navigator.storage.getDirectory();
+    directory=await stagingRoot.getDirectoryHandle('mira-recording-'+crypto.randomUUID(),{create:true});
+  }
+  if(directory) {
     await writeManifest({schema:'mira.episode.v2',status:'recording',created_utc:session.created});
     const track=await directory.getFileHandle('trajectory.jsonl',{create:true});
     trackWriter=await track.createWritable();
@@ -94,22 +102,34 @@ async function finish({reason, slots}) {
     actions:'keys are the effective motion controls on this update (KeyboardEvent.code, also for panel holds). selected identifies the controlled tool. demo marks automated motion.',
     grasp:'null for free, attached for native tissue, otherwise the ID of the grasped specimen'
   };
+  let video,track;
   if(directory) {
-    const video=await (await directory.getFileHandle(filename)).getFile();
-    const track=await (await directory.getFileHandle('trajectory.jsonl')).getFile();
+    video=await (await directory.getFileHandle(filename)).getFile();
+    track=await (await directory.getFileHandle('trajectory.jsonl')).getFile();
     if(!video.size || track.size!==bytesWritten)throw new Error('目录内的文件长度与写入记录不符。');
     meta.file_bytes={[filename]:video.size,'trajectory.jsonl':track.size};
-    await writeManifest(meta);
-    self.postMessage({type:'saved', directoryName:directory.name, count, actualHz:actualHz??'—', reason});
-    return;
+    if(session.parent){
+      await writeManifest(meta);
+      self.postMessage({type:'saved', directoryName:directory.name, count, actualHz:actualHz??'—', reason});
+      return;
+    }
   }
-  const blob = await downloadZip([
-    {name:'manifest.json',input:JSON.stringify(meta,null,2)},
-    {name:'trajectory.jsonl',input:new Blob(lines)},
-    {name:filename,input:new Blob([output.target.buffer])}
-  ]).blob();
-  self.postMessage({type:'saved', blob, count, actualHz:actualHz??'—', reason,
-    filename:'mira-'+session.model+'-'+session.created.replace(/[:.]/g,'-')+'.zip'});
+  const prefix=session.trail+'/';
+  const files=[
+    {name:prefix+'manifest.json',input:JSON.stringify(meta,null,2)},
+    {name:prefix+'trajectory.jsonl',input:track??new Blob(lines)},
+    {name:prefix+filename,input:video??new Blob([output.target.buffer])}
+  ];
+  if(session.archive){
+    try{
+      await downloadZip(files).body.pipeTo(await session.archive.createWritable());
+      await discardStaging();
+      self.postMessage({type:'saved',savedFile:session.archive.name,count,reason});return;
+    }catch{/* Keep the finished recording available through a normal download. */}
+  }
+  const blob=await downloadZip(files).blob();
+  await discardStaging();
+  self.postMessage({type:'saved',blob,count,actualHz:actualHz??'—',reason,filename:session.trail+'.zip',saveFailed:!!session.archive});
 }
 
 self.onmessage = ({data}) => {
@@ -124,6 +144,7 @@ self.onmessage = ({data}) => {
       await trackWriter?.abort().catch(()=>{});
       await output?.cancel().catch(()=>{});
       await writeManifest({schema:'mira.episode.v2',status:'incomplete',samples_received:count,error:error.message}).catch(()=>{});
+      await discardStaging();
     }
     self.postMessage({type:'failed',message:error.message || String(error)});
   });

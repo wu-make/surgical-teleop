@@ -1,3 +1,4 @@
+import {trailName} from './episode-destination.js';
 const armJoints = ['shoulder_pitch', 'shoulder_roll', 'shoulder_yaw', 'elbow', 'wrist_roll', 'wrist_pitch', 'wrist_yaw'];
 export const jointNames = Object.fromEntries(['left', 'right'].map(side => [
   side, armJoints.map(joint => side + '_' + joint + '_joint')
@@ -46,30 +47,41 @@ export class EpisodeRecorder {
   constructor({canvas, button, rate, status, download, folder, storage, task, focus, model, snapshot}) {
     Object.assign(this, {canvas, button, rate, status, download, folder, storage, task, focus, model, snapshot});
     this.segment = 0;
-    if (!window.showDirectoryPicker) storage.value = 'zip';
-    storage.options[0].disabled = !window.showDirectoryPicker;
+    storage.querySelector('[value=file]').disabled=!window.showSaveFilePicker;
+    storage.querySelector('[value=folder]').disabled=!window.showDirectoryPicker || !navigator.locks;
+    if(!window.showSaveFilePicker)storage.value='zip';
+    try{this.sequence=Number(localStorage.getItem('mira-last-trail'))||0;}catch{this.sequence=0;}
     folder.onclick = () => this.chooseFolder();
-    storage.onchange = () => this.syncControls();
+    storage.onchange = () => {this.file=null;this.show('idle','');};
     this.phase = 'idle';
     button.onclick = () => this.phase === 'recording' ? this.stop('button') : this.start();
     this.show('idle', '');
   }
   async chooseFolder() {
-    if (this.phase !== 'idle') return false;
+    if (this.phase !== 'idle' || this.picking) return false;
+    this.picking=true;
     try {
-      this.directory = await window.showDirectoryPicker({mode:'readwrite',id:'mira-training-data'});
-      this.folder.textContent = this.directory.name + ' · 更换';
+      if(this.storage.value==='file'){
+        this.file=await window.showSaveFilePicker({id:'mira-trail-zip',startIn:'downloads',suggestedName:trailName(this.sequence+1)+'.zip',types:[{description:'训练数据 ZIP',accept:{'application/zip':['.zip']}}]});
+      }else{
+        this.directory = await window.showDirectoryPicker({mode:'readwrite',id:'mira-trail-folder',startIn:'documents'});
+      }
+      this.syncControls();
       return true;
     } catch (error) {
-      if (error.name !== 'AbortError') this.status.textContent = '目录不可写，请选择其他目录或 ZIP 下载。';
+      this.status.textContent = this.storage.value==='folder'?'请选择自己新建的普通文件夹，或改用「ZIP 另存为」。':'可重新选择保存位置，或改用「浏览器下载 ZIP」。';
       return false;
-    }
+    }finally{this.picking=false;}
   }
   syncControls() {
     const busy = this.phase !== 'idle';
     const locked = this.phase === 'starting' || this.phase === 'saving';
     for (const node of [this.rate,this.storage,this.task,this.folder]) if (node.disabled !== busy) node.disabled=busy;
-    if(this.folder.hidden !== (this.storage.value!=='folder'))this.folder.hidden=this.storage.value!=='folder';
+    const hideFolder=this.storage.value==='zip';
+    if(this.folder.hidden!==hideFolder)this.folder.hidden=hideFolder;
+    const label=this.storage.value==='folder'?(this.directory?.name || '选择文件夹…'):(this.file?.name || '选择保存位置…');
+    const caption=(this.storage.value==='folder'?this.directory:this.file)?label+' · 更换':label;
+    if(this.folder.textContent!==caption)this.folder.textContent=caption;
     if(this.button.disabled!==locked)this.button.disabled=locked;
   }
   show(phase, message) {
@@ -86,7 +98,7 @@ export class EpisodeRecorder {
       this.show('idle', '此浏览器缺少视频编码支持，请用桌面 Chrome 或 Edge 打开。');
       return;
     }
-    if (this.storage.value === 'folder' && !this.directory && !await this.chooseFolder()) return;
+    if (((this.storage.value==='file' && !this.file) || (this.storage.value==='folder' && !this.directory)) && !await this.chooseFolder()) return;
     if (this.phase !== 'idle') return;
     this.segment = 0;
     this.hz = Number(this.rate.value);
@@ -107,6 +119,14 @@ export class EpisodeRecorder {
           case 'accepted': this.inFlight--; break;
           case 'failed': this.fail(data.message); break;
           case 'saved':
+            if(this.storage.value!=='folder'){
+              this.sequence=Math.max(this.sequence+1,this.archiveNumber);
+              try{this.sequence=Math.max(this.sequence,Number(localStorage.getItem('mira-last-trail'))||0);localStorage.setItem('mira-last-trail',String(this.sequence));}catch{}
+              this.file=null;
+            }
+            if(data.savedFile){
+              this.cleanup();this.show('idle','已保存 '+data.savedFile+' · '+data.count+' 帧'+(data.reason==='button'?'':' · '+data.reason));break;
+            }
             if (data.directoryName) {
               this.cleanup();
               this.show('idle', (data.reason==='button'?'已保存至 ':'录制中断，请检查 · ') + this.directory.name + '/' + data.directoryName + ' · ' + data.count + ' 帧');
@@ -118,12 +138,15 @@ export class EpisodeRecorder {
             this.download.hidden = false;
             this.download.click();
             this.cleanup();
-            this.show('idle', '已生成 ' + data.count + ' 帧 · 实测 ' + data.actualHz + ' Hz' + (data.reason === 'button' ? '' : ' · ' + data.reason));
+            this.show('idle', (data.saveFailed?'所选位置写入失败，已转为下载 · ':'已生成 ') + data.count + ' 帧 · 实测 ' + data.actualHz + ' Hz' + (data.reason === 'button' ? '' : ' · ' + data.reason));
             break;
         }
       };
+      const chosenNumber=this.storage.value==='file'?Number(/^trail(\d+)\.zip$/i.exec(this.file?.name)?.[1]):0;
+      this.archiveNumber=Number.isSafeInteger(chosenNumber)&&chosenNumber>0?chosenNumber:this.sequence+1;
       worker.postMessage({type:'start', hz:this.hz, width:this.width, height:this.height,
-        parent:this.storage.value==='folder'?this.directory:null, instruction:this.task.value.trim(),
+        parent:this.storage.value==='folder'?this.directory:null,archive:this.storage.value==='file'?this.file:null,
+        trail:trailName(this.archiveNumber),instruction:this.task.value.trim(),
         model:this.model(), appEntry:document.querySelector('script[type="module"][src]')?.src.split('/').pop(), jointNames, created:new Date().toISOString()});
       this.focus();
     } catch (error) { this.fail(error.message); }

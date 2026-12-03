@@ -59,7 +59,7 @@
   </section>
   <section id="recording">
     <h2>把两只手的动作录下来</h2>
-    <p>在右侧「示范采集」选一个频率，第一次可以用 30 Hz。点「选择目录」，写一句你要示范的动作，再点「开始记录」。在桌面 Chrome / Edge 中，视频和双臂轨迹会写入你选的目录。操作结束后点「结束并保存」。也可以改选 ZIP 下载。</p>
+    <p>在右侧「示范采集」填一句要做的事，例如「左钳抬起组织，右剪切断连接」，选好采样频率，点「选择保存位置…」。默认用「ZIP 另存为」，可以把 trail01.zip 放在桌面或其他可写位置。点「开始记录」，做完再点「结束并保存」。解压后进入 trail01 文件夹，就能读到视频、逐帧轨迹和任务说明。想边录边写到自己的目录，可以改选「写入普通文件夹」，选一个自己建的文件夹，后续录制会依次放入 trail01、trail02。</p>
     <p><a href="../media/mira-episode.zip" download>下载病灶肝剪切样例 ZIP</a> 就能先试一次。打开视频看动作，打开 <code>trajectory.jsonl</code> 看同一帧的两组关节角、钳尖位置和按键。第一个视频帧对应第 0 行记录，时间从 0 毫秒开始。<code>manifest.json</code> 写明单位、关节顺序和实际频率。电脑跟不上所选频率时，时间戳会保留间隔。窗口尺寸改变时，视频保留原有画幅。切换模型、重置或切到后台造成的间隔会在数据中标记；按「结束并保存」完成校验。</p>
     <p lang="en">Record paired video and robot trajectories for imitation learning. Each video frame has one timestamped row with both seven-joint arms, instrument tips, jaw positions and controls. Episodes are written to your chosen folder. The PyTorch reader pairs each image and language instruction with arm state and the next commanded action. <a href="https://github.com/wu-make/surgical-teleop#录一段自己的双臂示范">Read a sample in Python →</a></p>
   </section>
