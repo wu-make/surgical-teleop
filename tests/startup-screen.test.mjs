@@ -9,6 +9,18 @@ function fixture(host='127.0.0.1'){
     setTimer(fn){timers.set(++id,fn);return id;},clearTimer(id){timers.delete(id);}});
   return {screen,elements,timers,get replaced(){return replaced;}};
 }
+test('graphics loss before first interaction retries the same model once and never interrupts an active session',()=>{
+  const f=fixture(),canvas=new EventTarget(),loss=()=>new Event('webglcontextlost',{cancelable:true});
+  f.screen.watchGraphics(canvas);f.screen.progress('准备材质');
+  assert.equal(canvas.dispatchEvent(loss()),false);f.screen.fail('compile interrupted');f.screen.progress('模型');
+  assert.equal(f.screen.state,'recovering');assert.equal(f.timers.size,1);
+  [...f.timers.values()][0]();assert.equal(new URL(f.replaced).searchParams.get('gpu-retry'),'1');
+  const second=fixture();second.screen.location.href=f.replaced;second.screen.progress('准备材质');second.screen.recoverGraphics();
+  assert.equal(second.timers.size,0);assert.equal(second.screen.state,'error');
+  second.elements.get('loading-retry').onclick();assert.equal(new URL(second.replaced).searchParams.has('gpu-retry'),false);
+  const active=fixture(),activeCanvas=new EventTarget();active.screen.watchGraphics(activeCanvas);active.screen.progress('场景');active.screen.complete();
+  assert.equal(activeCanvas.dispatchEvent(loss()),true);assert.equal(active.screen.state,'ready');
+});
 test('module failure before simulator UI exists provides working retry and keeps full error evidence',()=>{
   const f=fixture();f.screen.progress('正在打开程序…');f.screen.fail(new Error('Failed to fetch dynamically imported module: /assets/old.js'));
   assert.equal(f.screen.state,'error');assert.equal(f.timers.size,0);

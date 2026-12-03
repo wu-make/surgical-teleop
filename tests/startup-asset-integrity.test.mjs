@@ -11,6 +11,13 @@ import {decodeCadFrame} from '../src/cad-compact.js';
 for(const [name,route] of Object.entries(assetRoutes))test(name+' startup download restores the exact published source',()=>{
   const root=new URL('../public/assets/',import.meta.url);
   const compressed=fs.readFileSync(new URL(route.path,root));
+  if(route.parts.length){
+    const reassembled=Buffer.concat(route.parts.map(part=>{
+      const bytes=fs.readFileSync(new URL(part.path,root));
+      assert.equal(bytes.length,part.bytes);return bytes;
+    }));
+    assert.deepEqual(reassembled,compressed);
+  }
   const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
   assert.equal(route.path.split('?rev=')[1],hash(compressed).slice(0,16));
   const bytes=gunzipSync(compressed);

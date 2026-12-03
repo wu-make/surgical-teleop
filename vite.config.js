@@ -13,7 +13,9 @@ export default defineConfig({
     name:'preload-content-keyed-models',
     transformIndexHtml:{order:'pre',handler(html){
       const paths=Object.fromEntries(Object.entries(assetRoutes).map(([name,entry])=>[name,entry.path]));
+      const parts=Object.fromEntries(Object.entries(assetRoutes).filter(([,entry])=>entry.parts.length).map(([name,entry])=>[name,entry.parts.slice(0,4).map(part=>part.path)]));
       return html.replace('/*MODEL_DOWNLOADS*/ {}',JSON.stringify(paths))
+        .replace('/*CAD_FIRST_PARTS*/ {}',JSON.stringify(parts))
         .replace('/*CAD_MIRROR*/ ""',JSON.stringify(mirror))
         .replace('/*ROUTE_SELECTOR*/ (() => Promise.resolve(""))',()=>chooseCadBase.toString());
     }}

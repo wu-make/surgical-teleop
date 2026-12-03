@@ -3,6 +3,7 @@ import {browserStalls} from './startup-observer.js';
 import {getStartupScreen} from './startup-screen.js';
 import {yieldPreparationTask} from './preparation-task.js';
 const startupScreen=getStartupScreen();
+startupScreen.watchGraphics(document.getElementById('scene'));
 startupScreen.progress('正在打开程序…');
 document.querySelectorAll('button:not([data-startup-action]),select').forEach(control=>control.disabled=true);
 await yieldPreparationTask();

@@ -306,10 +306,11 @@ async function init(){try{
   const fidelity=document.createElement('p');fidelity.textContent='仿真能力：支持局部牵拉、体积切除、标本搬运、切面局部血膜与持续局部压迫。出血、凝血和压迫是未标定的交互近似，现有器械接触不等于完整临床止血器械或术式；尚无经实验标定的组织力学、热损伤、患者特定血管胆管损伤及触觉反馈。细小纤维几何仅表现暴露实质，不是显微组织重建，不能用于评定临床手术能力。夹取容差 2 mm，不代表材料精度。';$('model-details').append(fidelity);const scenarioDetails=document.createElement('p');scenarioDetails.id='scenario-details';$('model-details').append(scenarioDetails);
   view.anatomicContext.visible=activeCase.context==='hepatic';positionCaseTools();startupStages.push({name:'initial-scope',start:stageStart,end:performance.now()});stageStart=performance.now();view.resetPresentation(sim.state);startupStages.push({name:'joint-settle',start:stageStart,end:performance.now()});stageStart=performance.now();view.update(sim.state,0);
   startupStages.push({name:'initial-pose',start:stageStart,end:performance.now()});stageStart=performance.now();
-  startupScreen.progress('准备完整切面、血液和双视角材质…');await prepareSceneMaterials(view,{width:Math.max(screen.width,innerWidth),height:Math.max(screen.height,innerHeight)});
+  startupScreen.progress('准备完整切面、血液和双视角材质…');await prepareSceneMaterials(view,view.frameLayout);
   if(view.geometryPreparation)startupStages.push(view.geometryPreparation);
   startupStages.push({name:'compile-wall',start:stageStart,end:performance.now()});stageStart=performance.now();
   startupScreen.progress('预热完整模型和材质，准备显示术野…');const warmup=await warmSceneDisplay(view);startupStages.push({name:'display-warmup',start:stageStart,end:performance.now(),work:warmup.stats});stageStart=performance.now();
+  if(startupScreen.graphicsInterrupted)return;
   attachUI();ready=true;document.querySelectorAll('button:not([data-startup-action]),select').forEach(control=>control.disabled=false);fpsSince=performance.now();startupScreen.complete();updateUI();view.update(sim.state,0);view.render();startupStages.push({name:'ready-render',start:stageStart,end:performance.now(),rendering:structuredClone(view.renderTimings)});preserveStartup();lastDiagnostics=-Infinity;updateUI();log('ready');
   if(import.meta.env.DEV&&new URLSearchParams(location.search).has('verify-film-support')){const {attachFilmSupportVerification}=await import('./film-support-verification.js');attachFilmSupportVerification(view,pause);}
   if(import.meta.env.DEV&&new URLSearchParams(location.search).has('verify-cut')){const {attachCutVerification}=await import('./cut-verification.js');attachCutVerification(view,sim,interactionController,pause);}
@@ -325,7 +326,7 @@ async function init(){try{
   if(import.meta.env.DEV&&new URLSearchParams(location.search).has('verify-blood-shader')){const {attachBloodFilmVerification}=await import('./blood-film-verification.js');attachBloodFilmVerification(view,pause);}
   if(import.meta.env.DEV&&new URLSearchParams(location.search).has('verify-environment')){const {attachEnvironmentVerification}=await import('./environment-verification.js');attachEnvironmentVerification(view,pause);}
   window.__mira={get state(){return sim.snapshot();},get metrics(){return{fps,frameMs:frameDurations.slice(),errors:[...runtimeErrors],removedVolumeMm3:tissue.removedVolumeMm3,totalVolumeMm3:tissue.totalVolumeMm3,voxelMm:tissue.voxelMm,drawCalls:view.renderer.info.render.calls,triangles:view.renderer.info.render.triangles,armErrors:{...view.armErrors},interaction:interactionController.metrics};},select:selected,reset,undo,redo:()=>undo(true),setPaused:pause,toggleCut,changeModel:changeCase,sim,get tissue(){return tissue;},view,interactionController,demo,get model(){return activeCase.id;},get ready(){return ready;}};
-}catch(e){observeAssetTransfer(null);ready=false;tissue?.dispose();console.error(e);runtimeErrors.push(String(e));startupScreen.fail(e);}}
+}catch(e){observeAssetTransfer(null);ready=false;tissue?.dispose();console.error(e);runtimeErrors.push(String(e));if(view?.renderer.getContext()?.isContextLost())startupScreen.recoverGraphics();else startupScreen.fail(e);}}
 window.addEventListener('error',e=>runtimeErrors.push(e.message));window.addEventListener('unhandledrejection',e=>runtimeErrors.push(String(e.reason)));
 window.addEventListener('beforeunload',event=>{
   if(episode && episode.phase!=='idle'){event.preventDefault();event.returnValue='';}

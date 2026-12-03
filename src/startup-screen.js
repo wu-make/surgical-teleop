@@ -5,7 +5,32 @@ export class StartupScreen {
     this.state='idle';this.timer=null;this.stage='';this.generation=0;
   }
   element(id){return this.document.getElementById(id);}
+  watchGraphics(canvas){
+    const lost=event=>{
+      if(this.state!=='loading')return;
+      event.preventDefault();
+      this.recoverGraphics();
+    };
+    canvas.addEventListener('webglcontextlost',lost);
+    this.stopWatchingGraphics=()=>canvas.removeEventListener('webglcontextlost',lost);
+  }
+  recoverGraphics(){
+    if(this.graphicsInterrupted)return;
+    this.graphicsInterrupted=true;
+    this.clearTimer(this.timer);this.generation++;
+    const url=new URL(this.location.href);
+    if(url.searchParams.has('gpu-retry')){
+      this.fail(new Error('浏览器未能恢复图形设备'));
+      this.element('loading-detail').textContent='浏览器的显卡连接仍未恢复。可以点击重新加载再试一次。';
+      return;
+    }
+    this.state='recovering';
+    this.element('loading-detail').textContent='显卡连接短暂中断，正在重新打开术野并复用已下载的模型…';
+    url.searchParams.set('gpu-retry','1');
+    this.timer=this.setTimer(()=>this.location.replace(url.href),1000);
+  }
   progress(label){
+    if(this.graphicsInterrupted)return;
     this.clearTimer(this.timer);const generation=++this.generation;this.stage=label;this.state='loading';
     this.element('loading').hidden=false;
     this.element('loading-title').textContent='正在准备手术工作空间';
@@ -24,6 +49,7 @@ export class StartupScreen {
     },this.slowMs);
   }
   fail(error){
+    if(this.state==='recovering')return;
     this.clearTimer(this.timer);this.state='error';
     this.element('loading').hidden=false;this.element('loading').dataset.state='error';
     this.element('loading-title').textContent='工作空间暂未打开';
@@ -35,12 +61,18 @@ export class StartupScreen {
     this.element('run-status').textContent='● 等待重试';this.element('system-status').textContent='等待重试';
   }
   complete(){
+    this.stopWatchingGraphics?.();
+    const url=new URL(this.location.href);
+    if(this.location===globalThis.location && url.searchParams.has('gpu-retry')){
+      url.searchParams.delete('gpu-retry');
+      globalThis.history.replaceState(globalThis.history.state,'',url);
+    }
     this.clearTimer(this.timer);this.state='ready';this.element('loading').dataset.state='ready';
     this.element('loading').hidden=true;this.element('loading-actions').hidden=true;
   }
   retry(){
     // A fresh document also refreshes hashed module URLs after a deployment.
-    const url=new URL(this.location.href);url.searchParams.set('reload',String(Date.now()));
+    const url=new URL(this.location.href);url.searchParams.delete('gpu-retry');url.searchParams.set('reload',String(Date.now()));
     this.location.replace(url.href);
   }
 }

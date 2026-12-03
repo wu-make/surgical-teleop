@@ -1,5 +1,6 @@
 import {prepareFieldRecipe} from './prepare-field-recipe.mjs';
 import {packCompactCad} from './prepare-compact-cad.mjs';
+import {cadParts} from '../src/cad-parts.js';
 import fs from 'node:fs';
 import {gzipSync,gunzipSync} from 'node:zlib';
 import {createHash} from 'node:crypto';
@@ -22,6 +23,12 @@ for(const name of ['g1','z1','needle-driver','scissors','endoscope','patient-ski
   const file=name+'.glb.cad1.gz';
   fs.writeFileSync(new URL(file,root),transport);
   manifest.files[file]={bytes:transport.length,sha256:createHash('sha256').update(transport).digest('hex')};
+}
+for(const file of ['g1.glb.cad1.gz','z1.glb.cad2.gz','needle-driver.glb.cad2.gz']){
+  const source=fs.readFileSync(new URL(file,root));
+  for(const part of cadParts(file,source.length)){
+    fs.writeFileSync(new URL(part.path,root),source.subarray(part.offset,part.offset+part.bytes));
+  }
 }
 const pelvic=fs.readFileSync(new URL('pelvic-volume.bin',root)),packed=gzipSync(pelvic,{level:9});
 if(!gunzipSync(packed).equals(pelvic))throw new Error('Lossless pelvic volume validation failed');
