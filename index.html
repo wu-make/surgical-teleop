@@ -3,16 +3,16 @@
 <head>
   <meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <meta name="theme-color" content="#101819"/>
-  <meta name="description" content="用电脑键盘控制宇树 G1 的左钳和右剪，在内窥镜下夹起组织、切断连接，再把标本移开。打开浏览器即可体验正常肝脏、病灶肝和子宫附件三个场景。"/>
+  <meta name="description" content="在浏览器里试试宇树 G1 双臂手术仿真：用左钳提起组织，右剪切离标本。想采集 VLA 微调数据时，写下任务指令，就能把手术视频和逐帧对齐的双臂位姿、器械开度一起存到电脑。"/>
   <link rel="canonical" href="https://wu-make.github.io/surgical-teleop/"/>
   <meta property="og:type" content="website"/>
-  <meta property="og:title" content="MIRA · 宇树 G1 双臂手术机器人模拟器 | Unitree G1 Surgical Robot Simulator"/>
-  <meta property="og:description" content="用电脑键盘控制宇树 G1 的左钳和右剪，在内窥镜下夹起组织、切断连接，再把标本移开。打开浏览器即可体验正常肝脏、病灶肝和子宫附件三个场景。"/>
+  <meta property="og:title" content="宇树 G1 双臂手术仿真 · MIRA | Unitree G1 Surgical Simulator"/>
+  <meta property="og:description" content="在浏览器里试试宇树 G1 双臂手术仿真：用左钳提起组织，右剪切离标本。想采集 VLA 微调数据时，写下任务指令，就能把手术视频和逐帧对齐的双臂位姿、器械开度一起存到电脑。"/>
   <meta property="og:url" content="https://wu-make.github.io/surgical-teleop/"/>
   <meta property="og:image" content="https://wu-make.github.io/surgical-teleop/media/mira-g1.jpg"/>
   <meta property="og:image:alt" content="宇树 G1 在手术台前，左钳在内窥镜下移开带病灶的标本"/>
   <meta name="twitter:card" content="summary_large_image"/>
-  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebApplication", "name": "MIRA", "alternateName": "MIRA Unitree G1 Surgical Robot Simulator", "url": "https://wu-make.github.io/surgical-teleop/", "description": "用电脑键盘控制宇树 G1 的左钳和右剪，在内窥镜下夹起组织、切断连接，再把标本移开。打开浏览器即可体验正常肝脏、病灶肝和子宫附件三个场景。", "featureList": ["Synchronized video and bimanual trajectory recording", "Selectable 10, 20, 30 or 60 Hz sampling", "Local episode download for imitation learning"], "applicationCategory": "SimulationApplication", "operatingSystem": "Web browser", "isAccessibleForFree": true, "image": "https://wu-make.github.io/surgical-teleop/media/mira-g1.jpg", "creator": {"@type": "Person", "name": "wu-make", "url": "https://github.com/wu-make"}, "subjectOf": {"@type": "WebPage", "url": "https://wu-make.github.io/surgical-teleop/guide/"}, "sameAs": ["https://github.com/wu-make/surgical-teleop"]}</script>
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebApplication", "name": "MIRA", "alternateName": "MIRA Unitree G1 Surgical Simulator", "url": "https://wu-make.github.io/surgical-teleop/", "description": "在浏览器里试试宇树 G1 双臂手术仿真：用左钳提起组织，右剪切离标本。想采集 VLA 微调数据时，写下任务指令，就能把手术视频和逐帧对齐的双臂位姿、器械开度一起存到电脑。", "featureList": ["Synchronized video and bimanual trajectory recording", "Selectable 10, 20, 30 or 60 Hz sampling", "Local episode download for imitation learning"], "applicationCategory": "SimulationApplication", "operatingSystem": "Web browser", "isAccessibleForFree": true, "image": "https://wu-make.github.io/surgical-teleop/media/mira-g1.jpg", "creator": {"@type": "Person", "name": "wu-make", "url": "https://github.com/wu-make"}, "subjectOf": {"@type": "WebPage", "url": "https://wu-make.github.io/surgical-teleop/guide/"}, "sameAs": ["https://github.com/wu-make/surgical-teleop"]}</script>
   <script>
     const volumeName = new URLSearchParams(location.search).get('model') === 'uterus-adnexa' ? 'pelvic-volume' : 'liver-volume';
     const packages = /*MODEL_DOWNLOADS*/ {};
@@ -44,7 +44,7 @@
     });
   </script>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23101819'/%3E%3Cpath d='M14 43V21l18 16 18-16v22' fill='none' stroke='%238ce2c2' stroke-width='5'/%3E%3C/svg%3E"/>
-  <title>MIRA · 宇树 G1 双臂手术机器人模拟器 | Unitree G1 Surgical Robot Simulator</title>
+  <title>宇树 G1 双臂手术仿真 · MIRA | Unitree G1 Surgical Simulator</title>
 </head>
 <body>
 <div id="app">
