@@ -2,11 +2,11 @@
 
 左手把组织提起来，右手剪断最后一点连接，再用左钳把切下来的标本拿走。我们把这套操作放进了浏览器：宇树 **Unitree G1** 的双臂分别持钳和剪，胸前的 **Z1 机械臂**负责持镜。点一下小窗，就能从钳尖的内窥镜画面切到整台机器人的视角。
 
-[**▶ 打开模拟器**](https://wu-make.github.io/surgical-teleop/) · [**🎬 看 20 秒操作实录**](https://wu-make.github.io/surgical-teleop/guide/#film) · [**↓ 下载一段训练数据**](https://wu-make.github.io/surgical-teleop/media/mira-episode.zip)
+[**▶ 打开模拟器**](https://wu-make.github.io/surgical-teleop/) · [**🎬 看 20 秒操作实录**](https://wu-make.github.io/surgical-teleop/guide/#film) · [**双臂数据样例与字段说明**](https://wu-make.github.io/surgical-teleop/data/) · [**↓ 下载一段训练数据**](https://wu-make.github.io/surgical-teleop/media/mira-episode.zip)
 
 [![内窥镜下的组织牵拉与切离，以及宇树 G1 双臂和胸前 Z1 持镜臂的系统总览。点击观看操作实录。](public/media/mira-g1.jpg)](https://wu-make.github.io/surgical-teleop/guide/#film)
 
-**English** · MIRA is a browser-based surgical robot simulator for keyboard teleoperation of a Unitree G1 humanoid with two surgical instruments and a chest-mounted Z1 endoscope arm. Record bimanual demonstrations with synchronized video, tool poses, gripper opening and actions for imitation learning and vision-language-action (VLA) fine-tuning. [English quick start](https://wu-make.github.io/surgical-teleop/guide/#english)
+**English** · MIRA is a browser-based surgical robot simulator for keyboard teleoperation of a Unitree G1 humanoid with two surgical instruments and a chest-mounted Z1 endoscope arm. Record bimanual demonstrations with synchronized video, tool poses, gripper opening and actions for imitation learning and vision-language-action (VLA) fine-tuning. [Official source repository](https://github.com/wu-make/surgical-teleop) · [English quick start](https://wu-make.github.io/surgical-teleop/guide/#english)
 
 ## 🎮 第一次玩，先剪下一块组织
 
